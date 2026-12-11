@@ -1,5 +1,4 @@
-const USERS_KEY = "gaumartive_users_v2";
-const SESSION_KEY = "gaumartive_session_v2";
+import { supabase } from "../lib/supabaseClient";
 
 export const MAX_SEMESTERS = 3;
 
@@ -81,8 +80,7 @@ export function matchesBilingualSearch(query, ...fields) {
     if (!field) return false;
     const fRaw = String(field).toLowerCase();
     if (fRaw.includes(qRaw)) return true;
-    const fNorm = normalizeBilingual(field);
-    return fNorm.includes(qNorm);
+    return normalizeBilingual(field).includes(qNorm);
   });
 }
 
@@ -116,101 +114,6 @@ export function compressProfilePhoto(file, size = 256) {
   });
 }
 
-export function isHiddenOwner(user) {
-  if (!user) return false;
-  return (
-    user.hiddenOwner === true ||
-    HIDDEN_OWNER_EMAILS.includes((user.email || "").trim().toLowerCase())
-  );
-}
-
-const SEED_PEERS = [
-  {
-    id: "peer_1",
-    name: "Nino Beridze",
-    email: "n.beridze@gau.edu.ge",
-    password: "gauuser1",
-    role: "student",
-    faculty: "informatics",
-    semester: 3,
-    bio: "Python, Data Structures & iced americano.",
-    status: "Midterms Mode",
-    avatarColor: "#7c3aed",
-    photo: "",
-    gpa: 3.72,
-    ects: 68,
-    classesCount: 6,
-    following: ["peer_3", "peer_2"],
-    kudosGiven: [],
-    kudos: 14,
-    onboarded: true,
-    joinedAt: "2026-09-15",
-  },
-  {
-    id: "peer_2",
-    name: "Giorgi Kapanadze",
-    email: "g.kapanadze@gau.edu.ge",
-    password: "gauuser2",
-    role: "student",
-    faculty: "business",
-    semester: 2,
-    bio: "Finance & management. Always down for library study sessions.",
-    status: "Finals Mode",
-    avatarColor: "#2563eb",
-    photo: "",
-    gpa: 3.45,
-    ects: 54,
-    classesCount: 5,
-    following: ["peer_1"],
-    kudosGiven: [],
-    kudos: 9,
-    onboarded: true,
-    joinedAt: "2026-09-20",
-  },
-  {
-    id: "peer_3",
-    name: "მარიამ ლომიძე",
-    email: "m.lomidze@gau.edu.ge",
-    password: "gauuser3",
-    role: "student",
-    faculty: "informatics",
-    semester: 1,
-    bio: "Digital Tech & AI. Surviving Calculus I.",
-    status: "Learning React",
-    avatarColor: "#ff4d6d",
-    photo: "",
-    gpa: 3.85,
-    ects: 16,
-    classesCount: 5,
-    following: ["peer_1", "peer_4"],
-    kudosGiven: [],
-    kudos: 21,
-    onboarded: true,
-    joinedAt: "2026-10-02",
-  },
-  {
-    id: "peer_4",
-    name: "Luka Maisuradze",
-    email: "l.maisuradze@gau.edu.ge",
-    password: "gauuser4",
-    role: "student",
-    faculty: "law",
-    semester: 3,
-    bio: "International Law & debate club.",
-    status: "Coffee Break",
-    avatarColor: "#10b981",
-    photo: "",
-    gpa: 3.18,
-    ects: 82,
-    classesCount: 4,
-    following: ["peer_3"],
-    kudosGiven: [],
-    kudos: 7,
-    onboarded: true,
-    joinedAt: "2026-10-11",
-  },
-];
-
 export function isValidGauEmail(email) {
   return /^[^\s@]+@gau\.edu\.ge$/i.test((email || "").trim());
 }
@@ -219,32 +122,34 @@ export function clampSemester(sem) {
   return Math.min(MAX_SEMESTERS, Math.max(1, Number(sem) || 1));
 }
 
-export function loadUsers() {
-  try {
-    const raw = localStorage.getItem(USERS_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-    }
-  } catch {
-    // fallback
-  }
-  localStorage.setItem(USERS_KEY, JSON.stringify(SEED_PEERS));
-  return SEED_PEERS;
+export function isHiddenOwner(user) {
+  if (!user) return false;
+  return (
+    user.hiddenOwner === true ||
+    HIDDEN_OWNER_EMAILS.includes((user.email || "").trim().toLowerCase())
+  );
 }
 
-export function saveUsers(users) {
-  localStorage.setItem(USERS_KEY, JSON.stringify(users));
-}
-
-export function getCurrentUser() {
-  try {
-    const id = localStorage.getItem(SESSION_KEY);
-    if (!id) return null;
-    return loadUsers().find((u) => u.id === id) || null;
-  } catch {
-    return null;
-  }
+function mapProfileRow(row, followingIds = []) {
+  return {
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    role: row.role || "student",
+    hiddenOwner: HIDDEN_OWNER_EMAILS.includes((row.email || "").toLowerCase()),
+    faculty: FACULTIES.some((f) => f.id === row.faculty) ? row.faculty : FACULTIES[0].id,
+    semester: row.semester ?? 1,
+    bio: row.bio || "",
+    status: row.status || "Studying",
+    avatarColor: row.avatar_color || AVATAR_COLORS[0],
+    photo: row.photo_url || "",
+    gpa: Number(row.gpa || 0),
+    ects: Number(row.ects || 0),
+    classesCount: Number(row.classes_count || 0),
+    kudos: Number(row.kudos || 0),
+    following: followingIds,
+    onboarded: Boolean(row.onboarded),
+  };
 }
 
 export function getFollowers(users, targetId) {
@@ -257,134 +162,203 @@ export function getFollowing(users, userId) {
   return users.filter((u) => user.following.includes(u.id));
 }
 
-export function registerUser({ name, email, password }) {
+export async function fetchAllProfilesWithFollows() {
+  const [{ data: profiles, error: pErr }, { data: follows, error: fErr }] = await Promise.all([
+    supabase.from("profiles").select("*").order("ects", { ascending: false }),
+    supabase.from("follows").select("follower_id, following_id"),
+  ]);
+
+  if (pErr) throw pErr;
+  if (fErr) throw fErr;
+
+  const followingMap = new Map();
+  for (const edge of follows || []) {
+    const list = followingMap.get(edge.follower_id) || [];
+    list.push(edge.following_id);
+    followingMap.set(edge.follower_id, list);
+  }
+
+  return (profiles || []).map((row) => mapProfileRow(row, followingMap.get(row.id) || []));
+}
+
+export async function getCurrentUser() {
+  const { data: sessionData } = await supabase.auth.getSession();
+  const authUser = sessionData?.session?.user;
+  if (!authUser) return null;
+
+  const { data: profile, error } = await supabase
+    .from("profiles")
+    .select("*")
+    .eq("id", authUser.id)
+    .maybeSingle();
+
+  if (error || !profile) return null;
+
+  const { data: follows } = await supabase
+    .from("follows")
+    .select("following_id")
+    .eq("follower_id", authUser.id);
+
+  return mapProfileRow(profile, (follows || []).map((f) => f.following_id));
+}
+
+export async function registerUser({ name, email, password }) {
   const cleanEmail = email.trim().toLowerCase();
   if (!name.trim()) return { error: "name_required" };
   if (!isValidGauEmail(cleanEmail)) return { error: "invalid_email" };
-  if (!password || password.length < 4) return { error: "weak_password" };
+  if (!password || password.length < 6) return { error: "weak_password" };
 
-  const users = loadUsers();
-  if (users.some((u) => u.email.toLowerCase() === cleanEmail)) {
-    return { error: "email_exists" };
-  }
-
-  const newUser = {
-    id: "u_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5),
-    name: name.trim(),
+  const { data, error } = await supabase.auth.signUp({
     email: cleanEmail,
     password,
+    options: { data: { full_name: name.trim() } },
+  });
+
+  if (error) {
+    if (/already registered/i.test(error.message)) return { error: "email_exists" };
+    return { error: error.message };
+  }
+
+  const authUser = data?.user;
+  if (!authUser) return { error: "auth_failed" };
+
+  const initialRow = {
+    id: authUser.id,
+    name: name.trim(),
+    email: cleanEmail,
     role: "student",
-    hiddenOwner: HIDDEN_OWNER_EMAILS.includes(cleanEmail),
     faculty: FACULTIES[0].id,
-    semester: null,
-    onboarded: false,
+    semester: 1,
     bio: "",
     status: "Studying",
-    avatarColor: AVATAR_COLORS[users.length % AVATAR_COLORS.length],
-    photo: "",
-    gpa: 0,
-    ects: 0,
-    classesCount: 0,
-    following: [],
-    kudosGiven: [],
-    kudos: 0,
-    joinedAt: new Date().toISOString().slice(0, 10),
+    avatar_color: AVATAR_COLORS[Math.floor(Math.random() * AVATAR_COLORS.length)],
+    photo_url: "",
+    onboarded: false,
   };
 
-  saveUsers([newUser, ...users]);
-  localStorage.setItem(SESSION_KEY, newUser.id);
-  return { user: newUser };
+  const { data: inserted, error: insErr } = await supabase
+    .from("profiles")
+    .upsert(initialRow, { onConflict: "id" })
+    .select()
+    .single();
+
+  if (insErr) return { error: insErr.message };
+  return { user: mapProfileRow(inserted, []) };
 }
 
-export function loginUser({ email, password }) {
+export async function loginUser({ email, password }) {
   const cleanEmail = email.trim().toLowerCase();
   if (!isValidGauEmail(cleanEmail)) return { error: "invalid_email" };
 
-  const users = loadUsers();
-  const user = users.find((u) => u.email.toLowerCase() === cleanEmail);
-  if (!user || user.password !== password) {
-    return { error: "invalid_credentials" };
-  }
-
-  localStorage.setItem(SESSION_KEY, user.id);
-  return { user };
-}
-
-export function updateUser(userId, patch) {
-  const users = loadUsers();
-  const safePatch = { ...patch };
-  if (safePatch.semester !== undefined && safePatch.semester !== null) {
-    safePatch.semester = clampSemester(safePatch.semester);
-  }
-  const next = users.map((u) => (u.id === userId ? { ...u, ...safePatch } : u));
-  saveUsers(next);
-  return next.find((u) => u.id === userId) || null;
-}
-
-export function syncUserAcademicStats(userId, stats) {
-  if (!userId || !stats) return;
-  const users = loadUsers();
-  const target = users.find((u) => u.id === userId);
-  if (!target) return;
-  if (
-    target.gpa === stats.gpa &&
-    target.ects === stats.ects &&
-    target.classesCount === stats.classCount
-  ) {
-    return;
-  }
-  const next = users.map((u) =>
-    u.id === userId
-      ? { ...u, gpa: stats.gpa, ects: stats.ects, classesCount: stats.classCount }
-      : u
-  );
-  saveUsers(next);
-}
-
-export function deleteUserAccount(targetId) {
-  const users = loadUsers();
-  const cleaned = users
-    .filter((u) => u.id !== targetId)
-    .map((u) => ({
-      ...u,
-      following: (u.following || []).filter((id) => id !== targetId),
-      kudosGiven: (u.kudosGiven || []).filter((id) => id !== targetId),
-    }));
-  saveUsers(cleaned);
-  return cleaned;
-}
-
-export function toggleFollowUser(meId, targetId) {
-  const users = loadUsers();
-  const me = users.find((u) => u.id === meId);
-  if (!me || meId === targetId) return { users, me };
-
-  const current = me.following || [];
-  const exists = current.includes(targetId);
-  const following = exists ? current.filter((id) => id !== targetId) : [...current, targetId];
-  const updated = users.map((u) => (u.id === meId ? { ...u, following } : u));
-  saveUsers(updated);
-  return { users: updated, me: updated.find((u) => u.id === meId) };
-}
-
-export function toggleKudosUser(meId, targetId) {
-  const users = loadUsers();
-  const me = users.find((u) => u.id === meId);
-  if (!me || meId === targetId) return { users, me };
-
-  const given = me.kudosGiven || [];
-  const already = given.includes(targetId);
-  const nextGiven = already ? given.filter((id) => id !== targetId) : [...given, targetId];
-
-  const updated = users.map((u) => {
-    if (u.id === meId) return { ...u, kudosGiven: nextGiven };
-    if (u.id === targetId) return { ...u, kudos: Math.max(0, (u.kudos || 0) + (already ? -1 : 1)) };
-    return u;
+  const { data, error } = await supabase.auth.signInWithPassword({
+    email: cleanEmail,
+    password,
   });
-  saveUsers(updated);
-  return { users: updated, me: updated.find((u) => u.id === meId) };
+
+  if (error) return { error: "invalid_credentials" };
+
+  let profile = await getCurrentUser();
+
+  // თუ Auth-ში უკვე დარეგისტრირდა, მაგრამ profiles-ში ჩანაწერი აკლდა, ავტომატურად შექმნის
+  if (!profile && data?.user) {
+    const fallbackRow = {
+      id: data.user.id,
+      name: data.user.user_metadata?.full_name || cleanEmail.split("@")[0],
+      email: cleanEmail,
+      role: "student",
+      faculty: FACULTIES[0].id,
+      semester: 1,
+      bio: "",
+      status: "Studying",
+      avatar_color: AVATAR_COLORS[0],
+      photo_url: "",
+      onboarded: false,
+    };
+
+    const { data: created, error: insErr } = await supabase
+      .from("profiles")
+      .upsert(fallbackRow, { onConflict: "id" })
+      .select()
+      .single();
+
+    if (insErr) return { error: insErr.message };
+    profile = mapProfileRow(created, []);
+  }
+
+  if (!profile) return { error: "invalid_credentials" };
+  return { user: profile };
 }
 
-export function logoutUser() {
-  localStorage.removeItem(SESSION_KEY);
+export async function updateUser(userId, patch) {
+  const dbPatch = { updated_at: new Date().toISOString() };
+  if (patch.name !== undefined) dbPatch.name = patch.name;
+  if (patch.faculty !== undefined) dbPatch.faculty = patch.faculty;
+  if (patch.semester !== undefined && patch.semester !== null) {
+    dbPatch.semester = clampSemester(patch.semester);
+  }
+  if (patch.bio !== undefined) dbPatch.bio = patch.bio;
+  if (patch.status !== undefined) dbPatch.status = patch.status;
+  if (patch.avatarColor !== undefined) dbPatch.avatar_color = patch.avatarColor;
+  if (patch.photo !== undefined) dbPatch.photo_url = patch.photo;
+  if (patch.onboarded !== undefined) dbPatch.onboarded = Boolean(patch.onboarded);
+  if (patch.gpa !== undefined) dbPatch.gpa = Number(patch.gpa) || 0;
+  if (patch.ects !== undefined) dbPatch.ects = Number(patch.ects) || 0;
+  if (patch.classesCount !== undefined) dbPatch.classes_count = Number(patch.classesCount) || 0;
+  if (patch.kudos !== undefined) dbPatch.kudos = Number(patch.kudos) || 0;
+
+  const { data, error } = await supabase
+    .from("profiles")
+    .update(dbPatch)
+    .eq("id", userId)
+    .select()
+    .single();
+
+  if (error) throw error;
+
+  const { data: follows } = await supabase
+    .from("follows")
+    .select("following_id")
+    .eq("follower_id", userId);
+
+  return mapProfileRow(data, (follows || []).map((f) => f.following_id));
+}
+
+export async function syncUserAcademicStats(userId, stats) {
+  if (!userId || !stats) return;
+  await supabase
+    .from("profiles")
+    .update({
+      gpa: Number(stats.gpa) || 0,
+      ects: Number(stats.ects) || 0,
+      classes_count: Number(stats.classCount) || 0,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", userId);
+}
+
+export async function toggleFollowUser(meId, targetId) {
+  if (!meId || !targetId || meId === targetId) return;
+
+  const { data: existing } = await supabase
+    .from("follows")
+    .select("follower_id")
+    .eq("follower_id", meId)
+    .eq("following_id", targetId)
+    .maybeSingle();
+
+  if (existing) {
+    await supabase
+      .from("follows")
+      .delete()
+      .eq("follower_id", meId)
+      .eq("following_id", targetId);
+  } else {
+    await supabase
+      .from("follows")
+      .insert({ follower_id: meId, following_id: targetId });
+  }
+}
+
+export async function logoutUser() {
+  await supabase.auth.signOut();
 }

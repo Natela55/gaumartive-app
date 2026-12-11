@@ -1,10 +1,9 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect, useCallback } from "react";
 import {
   GraduationCap,
   Search,
   UserPlus,
   UserCheck,
-  Flame,
   Edit3,
   Check,
   X,
@@ -14,25 +13,21 @@ import {
   Award,
   Camera,
   Trash2,
-  Shield,
-  Download,
+  Loader2,
 } from "lucide-react";
 import {
   FACULTIES,
   AVATAR_COLORS,
   MAX_SEMESTERS,
-  loadUsers,
+  fetchAllProfilesWithFollows,
   updateUser,
-  deleteUserAccount,
   toggleFollowUser,
-  toggleKudosUser,
   getFacultyLabel,
   getFollowers,
   getFollowing,
   matchesBilingualSearch,
   compressProfilePhoto,
   clampSemester,
-  isHiddenOwner,
 } from "../utils/authStore";
 
 function Avatar({ user, size = "md" }) {
@@ -80,15 +75,17 @@ function SemesterDisplayer({ semester, lang }) {
 }
 
 export default function Profiles({ user, myStats, lang, onUserChange, onLogout }) {
-  const ownerAccess = isHiddenOwner(user);
-  const [users, setUsers] = useState(() => loadUsers());
-  const [subTab, setSubTab] = useState("me"); // me | community | hidden_console
+  const [users, setUsers] = useState([]);
+  const [loadingProfiles, setLoadingProfiles] = useState(true);
+  const [busyFollowId, setBusyFollowId] = useState(null);
+  const [subTab, setSubTab] = useState("me"); // me | community
   const [selectedId, setSelectedId] = useState(null);
   const [compareWithId, setCompareWithId] = useState(null);
   const [followModal, setFollowModal] = useState(null); // { title, list }
   const [search, setSearch] = useState("");
   const [facultyFilter, setFacultyFilter] = useState("all");
-  const [photoError, setPhotoError] = useState("");
+  const [statusMsg, setStatusMsg] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
 
   // Edit own profile state
   const [editing, setEditing] = useState(false);
@@ -100,11 +97,41 @@ export default function Profiles({ user, myStats, lang, onUserChange, onLogout }
   const [editColor, setEditColor] = useState(user.avatarColor || AVATAR_COLORS[0]);
   const [editPhoto, setEditPhoto] = useState(user.photo || "");
 
-  // Hidden owner target edit
-  const [ownerEditTarget, setOwnerEditTarget] = useState(null);
+  const refreshProfiles = useCallback(async () => {
+    setLoadingProfiles(true);
+    try {
+      const list = await fetchAllProfilesWithFollows();
+      setUsers(list);
+      const freshMe = list.find((u) => u.id === user.id);
+      if (freshMe) onUserChange(freshMe);
+    } catch (err) {
+      setStatusMsg(err?.message || "Could not load profiles from Supabase.");
+    } finally {
+      setLoadingProfiles(false);
+    }
+  }, [user.id, onUserChange]);
+
+  useEffect(() => {
+    refreshProfiles();
+  }, [refreshProfiles]);
+
+  useEffect(() => {
+    if (!editing) {
+      setEditName(user.name);
+      setEditFaculty(user.faculty || FACULTIES[0].id);
+      setEditSemester(clampSemester(user.semester));
+      setEditBio(user.bio || "");
+      setEditStatus(user.status || "Studying");
+      setEditColor(user.avatarColor || AVATAR_COLORS[0]);
+      setEditPhoto(user.photo || "");
+    }
+  }, [user, editing]);
 
   const enrichedUsers = useMemo(() => {
-    return users.map((u) =>
+    const base = users.length > 0 ? users : [user];
+    const hasMe = base.some((u) => u.id === user.id);
+    const merged = hasMe ? base : [user, ...base];
+    return merged.map((u) =>
       u.id === user.id
         ? {
             ...u,
@@ -114,7 +141,7 @@ export default function Profiles({ user, myStats, lang, onUserChange, onLogout }
           }
         : u
     );
-  }, [users, user.id, myStats]);
+  }, [users, user, myStats]);
 
   const me = enrichedUsers.find((u) => u.id === user.id) || { ...user, ...myStats };
   const peers = enrichedUsers.filter((u) => u.id !== user.id && u.onboarded !== false);
@@ -141,88 +168,68 @@ export default function Profiles({ user, myStats, lang, onUserChange, onLogout }
   const handlePhotoUpload = async (e, onSuccess) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    setPhotoError("");
+    setStatusMsg("");
     try {
       const dataUrl = await compressProfilePhoto(file, 256);
       onSuccess(dataUrl);
     } catch {
-      setPhotoError(lang === "ge" ? "ფოტოს ატვირთვა ვერ მოხერხდა." : "Could not process image.");
+      setStatusMsg(lang === "ge" ? "ფოტოს ატვირთვა ვერ მოხერხდა." : "Could not process image.");
     } finally {
       e.target.value = "";
     }
   };
 
-  const handleQuickPhotoChange = (dataUrl) => {
-    const updated = updateUser(user.id, { photo: dataUrl });
-    setEditPhoto(dataUrl);
-    setUsers(loadUsers());
-    if (updated) onUserChange(updated);
-  };
-
-  const handleSaveEdit = (e) => {
-    e.preventDefault();
-    const updated = updateUser(user.id, {
-      name: editName.trim() || user.name,
-      faculty: editFaculty,
-      semester: clampSemester(editSemester),
-      bio: editBio.trim(),
-      status: editStatus.trim() || "Studying",
-      avatarColor: editColor,
-      photo: editPhoto,
-    });
-    setUsers(loadUsers());
-    if (updated) onUserChange(updated);
-    setEditing(false);
-  };
-
-  const handleFollow = (targetId) => {
-    const res = toggleFollowUser(user.id, targetId);
-    setUsers(res.users);
-    if (res.me) onUserChange(res.me);
-  };
-
-  const handleKudos = (targetId) => {
-    const res = toggleKudosUser(user.id, targetId);
-    setUsers(res.users);
-    if (res.me) onUserChange(res.me);
-  };
-
-  // Hidden owner actions
-  const handleOwnerSaveTarget = (e) => {
-    e.preventDefault();
-    if (!ownerAccess || !ownerEditTarget) return;
-    updateUser(ownerEditTarget.id, {
-      name: ownerEditTarget.name.trim(),
-      faculty: ownerEditTarget.faculty,
-      semester: clampSemester(ownerEditTarget.semester),
-      bio: ownerEditTarget.bio,
-      kudos: Math.max(0, Number(ownerEditTarget.kudos) || 0),
-    });
-    const fresh = loadUsers();
-    setUsers(fresh);
-    if (ownerEditTarget.id === user.id) {
-      const updatedMe = fresh.find((u) => u.id === user.id);
-      if (updatedMe) onUserChange(updatedMe);
+  const handleQuickPhotoChange = async (dataUrl) => {
+    setSavingEdit(true);
+    setStatusMsg("");
+    try {
+      const updated = await updateUser(user.id, { photo: dataUrl });
+      setEditPhoto(dataUrl);
+      if (updated) onUserChange(updated);
+      await refreshProfiles();
+    } catch (err) {
+      setStatusMsg(err?.message || "Could not update photo.");
+    } finally {
+      setSavingEdit(false);
     }
-    setOwnerEditTarget(null);
   };
 
-  const handleOwnerDelete = (targetId) => {
-    if (!ownerAccess || targetId === user.id) return;
-    const cleaned = deleteUserAccount(targetId);
-    setUsers(cleaned);
-    if (selectedId === targetId) setSelectedId(null);
-    if (compareWithId === targetId) setCompareWithId(null);
+  const handleSaveEdit = async (e) => {
+    e.preventDefault();
+    setSavingEdit(true);
+    setStatusMsg("");
+    try {
+      const updated = await updateUser(user.id, {
+        name: editName.trim() || user.name,
+        faculty: editFaculty,
+        semester: clampSemester(editSemester),
+        bio: editBio.trim(),
+        status: editStatus.trim() || "Studying",
+        avatarColor: editColor,
+        photo: editPhoto,
+      });
+      if (updated) onUserChange(updated);
+      await refreshProfiles();
+      setEditing(false);
+    } catch (err) {
+      setStatusMsg(err?.message || "Could not save profile.");
+    } finally {
+      setSavingEdit(false);
+    }
   };
 
-  const handleOwnerExport = () => {
-    const blob = new Blob([JSON.stringify(users, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `gaumartive-users-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+  const handleFollow = async (targetId) => {
+    if (busyFollowId) return;
+    setBusyFollowId(targetId);
+    setStatusMsg("");
+    try {
+      await toggleFollowUser(user.id, targetId);
+      await refreshProfiles();
+    } catch (err) {
+      setStatusMsg(err?.message || "Could not update follow status.");
+    } finally {
+      setBusyFollowId(null);
+    }
   };
 
   const roleLabel = lang === "ge" ? "სტუდენტი" : "Student";
@@ -251,24 +258,14 @@ export default function Profiles({ user, myStats, lang, onUserChange, onLogout }
           </button>
           <button
             className={`btn ${subTab === "community" ? "btn-primary" : "btn-soft"}`}
-            onClick={() => setSubTab("community")}
+            onClick={() => { setSubTab("community"); refreshProfiles(); }}
           >
             {lang === "ge" ? `სტუდენტები (${peers.length})` : `Students (${peers.length})`}
           </button>
-
-          {ownerAccess && (
-            <button
-              className={`btn ${subTab === "hidden_console" ? "btn-primary" : "btn-soft"}`}
-              onClick={() => setSubTab("hidden_console")}
-              title="Owner Controls"
-            >
-              <Shield size={15} />
-            </button>
-          )}
         </div>
       </div>
 
-      {photoError && <div className="ai-error">{photoError}</div>}
+      {statusMsg && <div className="ai-error">{statusMsg}</div>}
 
       {/* Followers / Following List Drawer */}
       {followModal && (
@@ -384,10 +381,8 @@ export default function Profiles({ user, myStats, lang, onUserChange, onLogout }
               </div>
 
               <div className="p-stat">
-                <span className="stat-label">ECTS · Kudos</span>
-                <strong className="big-num">
-                  {me.ects || 0}<small> · {me.kudos || 0}🔥</small>
-                </strong>
+                <span className="stat-label">ECTS</span>
+                <strong className="big-num">{me.ects || 0}<small>/240</small></strong>
               </div>
             </div>
 
@@ -482,8 +477,9 @@ export default function Profiles({ user, myStats, lang, onUserChange, onLogout }
                       />
                     ))}
                   </div>
-                  <button type="submit" className="btn btn-primary">
-                    <Check size={15} /> {lang === "ge" ? "შენახვა" : "Save Changes"}
+                  <button type="submit" className="btn btn-primary" disabled={savingEdit}>
+                    {savingEdit ? <Loader2 size={15} className="spin" /> : <Check size={15} />}
+                    {lang === "ge" ? "შენახვა" : "Save Changes"}
                   </button>
                 </div>
               </form>
@@ -613,200 +609,85 @@ export default function Profiles({ user, myStats, lang, onUserChange, onLogout }
           })()}
 
           {/* Peer Cards */}
-          <div className="peer-grid">
-            {filteredPeers.length === 0 ? (
-              <div className="ai-empty" style={{ gridColumn: "1 / -1", padding: "36px 12px", textAlign: "center" }}>
-                {lang === "ge" ? "სტუდენტი ვერ მოიძებნა." : "No matching students found."}
-              </div>
-            ) : (
-              filteredPeers.map((peer) => {
-                const isFollowing = (me.following || []).includes(peer.id);
-                const hasKudos = (me.kudosGiven || []).includes(peer.id);
-                const followerCount = getFollowers(enrichedUsers, peer.id).length;
-                const followingCount = (peer.following || []).length;
-                const sem = clampSemester(peer.semester);
+          {loadingProfiles && peers.length === 0 ? (
+            <div className="ai-empty" style={{ padding: "36px 12px", textAlign: "center" }}>
+              <Loader2 size={18} className="spin" style={{ verticalAlign: "middle", marginRight: 6 }} />
+              {lang === "ge" ? "სტუდენტები იტვირთება..." : "Loading students..."}
+            </div>
+          ) : (
+            <div className="peer-grid">
+              {filteredPeers.length === 0 ? (
+                <div className="ai-empty" style={{ gridColumn: "1 / -1", padding: "36px 12px", textAlign: "center" }}>
+                  {lang === "ge" ? "სტუდენტი ვერ მოიძებნა." : "No matching students found."}
+                </div>
+              ) : (
+                filteredPeers.map((peer) => {
+                  const isFollowing = (me.following || []).includes(peer.id);
+                  const followerCount = getFollowers(enrichedUsers, peer.id).length;
+                  const followingCount = (peer.following || []).length;
+                  const sem = clampSemester(peer.semester);
+                  const isBusy = busyFollowId === peer.id;
 
-                return (
-                  <article key={peer.id} className="peer-card">
-                    <div className="peer-head" onClick={() => setSelectedId(peer.id)} style={{ cursor: "pointer" }}>
-                      <Avatar user={peer} size="md" />
-                      <div style={{ minWidth: 0, flex: 1 }}>
-                        <strong style={{ display: "block", fontSize: "15px" }}>{peer.name}</strong>
-                        <span style={{ fontSize: "12px", color: "var(--text-muted)", fontFamily: "var(--font-mono)" }}>
-                          {peer.email}
+                  return (
+                    <article key={peer.id} className="peer-card">
+                      <div className="peer-head" onClick={() => setSelectedId(peer.id)} style={{ cursor: "pointer" }}>
+                        <Avatar user={peer} size="md" />
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <strong style={{ display: "block", fontSize: "15px" }}>{peer.name}</strong>
+                          <span style={{ fontSize: "12px", color: "var(--text-muted)", fontFamily: "var(--font-mono)" }}>
+                            {peer.email}
+                          </span>
+                        </div>
+                        <span className="pill pill-violet">
+                          {lang === "ge" ? `სემ ${sem}/3` : `Sem ${sem}/3`}
                         </span>
                       </div>
-                      <span className="pill pill-violet">
-                        {lang === "ge" ? `სემ ${sem}/3` : `Sem ${sem}/3`}
-                      </span>
-                    </div>
 
-                    <p style={{ fontSize: "12.5px", color: "var(--text-secondary)" }}>
-                      {getFacultyLabel(peer.faculty, lang)}
-                    </p>
-                    {peer.bio && <p style={{ fontSize: "13px" }}>{peer.bio}</p>}
+                      <p style={{ fontSize: "12.5px", color: "var(--text-secondary)" }}>
+                        {getFacultyLabel(peer.faculty, lang)}
+                      </p>
+                      {peer.bio && <p style={{ fontSize: "13px" }}>{peer.bio}</p>}
 
-                    <div className="mini-sem-bar" title={`Semester ${sem}/3`}>
-                      {[1, 2, 3].map((s) => (
-                        <span key={s} className={s <= sem ? "filled" : ""} />
-                      ))}
-                    </div>
+                      <div className="mini-sem-bar" title={`Semester ${sem}/3`}>
+                        {[1, 2, 3].map((s) => (
+                          <span key={s} className={s <= sem ? "filled" : ""} />
+                        ))}
+                      </div>
 
-                    <div className="peer-stats-strip">
-                      <span>Followers <strong>{followerCount}</strong></span>
-                      <span>Following <strong>{followingCount}</strong></span>
-                      <span>GPA <strong>{Number(peer.gpa || 0).toFixed(2)}</strong></span>
-                    </div>
+                      <div className="peer-stats-strip">
+                        <span>Followers <strong>{followerCount}</strong></span>
+                        <span>Following <strong>{followingCount}</strong></span>
+                        <span>GPA <strong>{Number(peer.gpa || 0).toFixed(2)}</strong></span>
+                      </div>
 
-                    <div className="peer-actions">
-                      <button
-                        className={`btn ${isFollowing ? "btn-soft" : "btn-primary"}`}
-                        style={{ padding: "7px 12px", fontSize: "12px" }}
-                        onClick={() => handleFollow(peer.id)}
-                      >
-                        {isFollowing ? <UserCheck size={14} /> : <UserPlus size={14} />}
-                        {isFollowing
-                          ? lang === "ge" ? "გამოწერილია" : "Following"
-                          : lang === "ge" ? "გამოწერა" : "Follow"}
-                      </button>
+                      <div className="peer-actions">
+                        <button
+                          className={`btn ${isFollowing ? "btn-soft" : "btn-primary"}`}
+                          style={{ padding: "7px 12px", fontSize: "12px" }}
+                          disabled={isBusy}
+                          onClick={() => handleFollow(peer.id)}
+                        >
+                          {isFollowing ? <UserCheck size={14} /> : <UserPlus size={14} />}
+                          {isFollowing
+                            ? lang === "ge" ? "გამოწერილია" : "Following"
+                            : lang === "ge" ? "გამოწერა" : "Follow"}
+                        </button>
 
-                      <button
-                        className="btn btn-soft"
-                        style={{
-                          padding: "7px 11px",
-                          fontSize: "12px",
-                          borderColor: hasKudos ? "var(--sun)" : undefined,
-                          color: hasKudos ? "var(--sun)" : undefined,
-                        }}
-                        onClick={() => handleKudos(peer.id)}
-                        title={lang === "ge" ? "მხარდაჭერა" : "Send Study Kudos"}
-                      >
-                        <Flame size={14} /> {peer.kudos || 0}
-                      </button>
-
-                      <button
-                        className="btn btn-soft"
-                        style={{ padding: "7px 11px", fontSize: "12px" }}
-                        onClick={() => setCompareWithId(peer.id)}
-                        title={lang === "ge" ? "სტატისტიკის შედარება" : "Compare Stats"}
-                      >
-                        <ArrowLeftRight size={14} />
-                      </button>
-                    </div>
-                  </article>
-                );
-              })
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* HIDDEN OWNER CONSOLE — NEVER VISIBLE TO REGULAR STUDENTS */}
-      {ownerAccess && subTab === "hidden_console" && (
-        <div className="profile-layout">
-          <div className="profile-hero-card">
-            <div className="card-head-row" style={{ flexWrap: "wrap" }}>
-              <div>
-                <h2 style={{ fontSize: "19px", fontWeight: 800 }}>
-                  <Shield size={17} style={{ verticalAlign: "middle", marginRight: 6, color: "var(--violet)" }} />
-                  Hidden Control Panel
-                </h2>
-                <p style={{ fontSize: "13px", color: "var(--text-secondary)" }}>
-                  Only visible to your account. Manage all profiles, edit stats/semesters, remove accounts, or export JSON.
-                </p>
-              </div>
-              <button className="btn btn-soft" onClick={handleOwnerExport}>
-                <Download size={15} /> Export JSON ({users.length})
-              </button>
+                        <button
+                          className="btn btn-soft"
+                          style={{ padding: "7px 11px", fontSize: "12px" }}
+                          onClick={() => setCompareWithId(peer.id)}
+                          title={lang === "ge" ? "სტატისტიკის შედარება" : "Compare Stats"}
+                        >
+                          <ArrowLeftRight size={14} />
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })
+              )}
             </div>
-
-            {ownerEditTarget && (
-              <form className="edit-profile-box" onSubmit={handleOwnerSaveTarget}>
-                <strong>Editing: {ownerEditTarget.email}</strong>
-                <div className="edit-grid">
-                  <label className="auth-field">
-                    <span>Name</span>
-                    <input
-                      className="auth-select"
-                      value={ownerEditTarget.name}
-                      onChange={(e) => setOwnerEditTarget({ ...ownerEditTarget, name: e.target.value })}
-                    />
-                  </label>
-                  <label className="auth-field">
-                    <span>Kudos</span>
-                    <input
-                      className="auth-select"
-                      type="number"
-                      value={ownerEditTarget.kudos || 0}
-                      onChange={(e) => setOwnerEditTarget({ ...ownerEditTarget, kudos: e.target.value })}
-                    />
-                  </label>
-                  <label className="auth-field">
-                    <span>Faculty</span>
-                    <select
-                      className="auth-select"
-                      value={ownerEditTarget.faculty}
-                      onChange={(e) => setOwnerEditTarget({ ...ownerEditTarget, faculty: e.target.value })}
-                    >
-                      {FACULTIES.map((f) => (
-                        <option key={f.id} value={f.id}>{f.en}</option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="auth-field">
-                    <span>Semester (1–3)</span>
-                    <select
-                      className="auth-select"
-                      value={clampSemester(ownerEditTarget.semester)}
-                      onChange={(e) => setOwnerEditTarget({ ...ownerEditTarget, semester: Number(e.target.value) })}
-                    >
-                      {[1, 2, 3].map((s) => (
-                        <option key={s} value={s}>Semester {s}</option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
-                <div className="btn-row">
-                  <button type="submit" className="btn btn-primary"><Check size={14} /> Save</button>
-                  <button type="button" className="btn btn-soft" onClick={() => setOwnerEditTarget(null)}>Cancel</button>
-                </div>
-              </form>
-            )}
-
-            <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-              {enrichedUsers.map((u) => (
-                <div key={u.id} className="owner-user-row">
-                  <div style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0 }}>
-                    <Avatar user={u} size="sm" />
-                    <div style={{ minWidth: 0 }}>
-                      <strong style={{ display: "block", fontSize: "13.5px" }}>{u.name}</strong>
-                      <span style={{ fontSize: "11.5px", color: "var(--text-muted)", fontFamily: "var(--font-mono)" }}>
-                        {u.email} · Sem {clampSemester(u.semester)}/3 · {getFollowers(enrichedUsers, u.id).length} followers
-                      </span>
-                    </div>
-                  </div>
-                  <div className="btn-row">
-                    <button
-                      className="btn btn-soft"
-                      style={{ padding: "6px 10px", fontSize: "12px" }}
-                      onClick={() => setOwnerEditTarget(u)}
-                    >
-                      <Edit3 size={13} /> Edit
-                    </button>
-                    {u.id !== user.id && (
-                      <button
-                        className="btn btn-soft"
-                        style={{ padding: "6px 10px", fontSize: "12px", color: "var(--coral)" }}
-                        onClick={() => handleOwnerDelete(u.id)}
-                      >
-                        <Trash2 size={13} />
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
+          )}
         </div>
       )}
     </div>

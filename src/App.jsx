@@ -13,6 +13,7 @@ import {
   Play,
   Pause,
   RotateCcw,
+  Loader2,
 } from "lucide-react";
 import Schedule from "./modules/Schedule";
 import GradeSim from "./modules/GradeSim";
@@ -21,6 +22,7 @@ import AIHub from "./modules/AIHub";
 import Profiles from "./modules/Profiles";
 import AuthFlow from "./modules/AuthFlow";
 import ChristmasDecor from "./components/ChristmasDecor";
+import { supabase } from "./lib/supabaseClient";
 import {
   getCurrentUser,
   logoutUser,
@@ -115,7 +117,8 @@ function getChristmasCountdown() {
 }
 
 export default function App() {
-  const [user, setUser] = useState(() => getCurrentUser());
+  const [user, setUser] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
   const [route, setRoute] = useState(() => {
     try {
       const saved = localStorage.getItem(ROUTE_KEY);
@@ -143,6 +146,42 @@ export default function App() {
 
   const [secondsLeft, setSecondsLeft] = useState(25 * 60);
   const [timerRunning, setTimerRunning] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadSession() {
+      try {
+        const current = await getCurrentUser();
+        if (active) setUser(current);
+      } catch {
+        if (active) setUser(null);
+      } finally {
+        if (active) setAuthLoading(false);
+      }
+    }
+
+    loadSession();
+
+    const { data: listener } = supabase.auth.onAuthStateChange(async (_event, session) => {
+      if (!active) return;
+      if (!session?.user) {
+        setUser(null);
+        setAuthLoading(false);
+        return;
+      }
+      const current = await getCurrentUser();
+      if (active) {
+        setUser(current);
+        setAuthLoading(false);
+      }
+    });
+
+    return () => {
+      active = false;
+      listener?.subscription?.unsubscribe();
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -198,8 +237,8 @@ export default function App() {
     syncUserAcademicStats(user.id, { classCount, gpa, ects });
   }, [user?.id, classCount, gpa, ects]);
 
-  const handleLogout = () => {
-    logoutUser();
+  const handleLogout = async () => {
+    await logoutUser();
     setUser(null);
     setRoute("dashboard");
     setTimerRunning(false);
@@ -210,6 +249,17 @@ export default function App() {
       // ignore storage quota/privacy errors
     }
   };
+
+  if (authLoading) {
+    return (
+      <div className="auth-shell">
+        <div style={{ display: "inline-flex", alignItems: "center", gap: "10px", color: "var(--text-secondary)" }}>
+          <Loader2 size={20} className="spin" />
+          <span>{lang === "ge" ? "იტვირთება..." : "Loading GAUMARTIVE..."}</span>
+        </div>
+      </div>
+    );
+  }
 
   if (!user || !user.onboarded) {
     return (
@@ -464,7 +514,7 @@ export default function App() {
                   <p>
                     {lang === "ge"
                       ? "დაათვალიერეთ სხვა სტუდენტების პროფილები, სემესტრები და შეადარეთ GPA / ECTS."
-                      : "Browse classmates, check semester progress, send kudos, and compare GPA / ECTS."}
+                      : "Browse classmates, check semester progress, and compare GPA / ECTS."}
                   </p>
                   <strong className="card-cta">
                     {lang === "ge" ? "პროფილების ნახვა" : "Open Profiles"} <ArrowRight size={15} />

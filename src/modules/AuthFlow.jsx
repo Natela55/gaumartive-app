@@ -1,5 +1,16 @@
 import { useState } from "react";
-import { Mail, Lock, User, GraduationCap, ShieldAlert, ArrowRight, Sparkles, Camera, X } from "lucide-react";
+import {
+  Mail,
+  Lock,
+  User,
+  GraduationCap,
+  ShieldAlert,
+  ArrowRight,
+  Sparkles,
+  Camera,
+  X,
+  Loader2,
+} from "lucide-react";
 import {
   FACULTIES,
   AVATAR_COLORS,
@@ -9,14 +20,16 @@ import {
   compressProfilePhoto,
 } from "../utils/authStore";
 
-export default function AuthFlow({ user, lang, setLang, onAuthComplete }) {
+export default function AuthFlow({ user, lang, setLang, theme, onAuthComplete }) {
   const needsOnboarding = Boolean(user && !user.onboarded);
 
-  const [mode, setMode] = useState("register");
+  // Default to login first
+  const [mode, setMode] = useState("login");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
   // Onboarding fields
   const [faculty, setFaculty] = useState(FACULTIES[0].id);
@@ -29,7 +42,7 @@ export default function AuthFlow({ user, lang, setLang, onAuthComplete }) {
     const map = {
       name_required: lang === "ge" ? "შეიყვანე სახელი და გვარი." : "Please enter your name.",
       invalid_email: lang === "ge" ? "მეილი აუცილებლად უნდა მთავრდებოდეს @gau.edu.ge-ით." : "Email must end with @gau.edu.ge.",
-      weak_password: lang === "ge" ? "პაროლი უნდა შეიცავდეს მინიმუმ 4 სიმბოლოს." : "Password must be at least 4 characters.",
+      weak_password: lang === "ge" ? "პაროლი უნდა შეიცავდეს მინიმუმ 6 სიმბოლოს." : "Password must be at least 6 characters.",
       email_exists: lang === "ge" ? "ეს @gau.edu.ge მეილი უკვე რეგისტრირებულია. სცადე შესვლა." : "This @gau.edu.ge email is already registered. Try signing in.",
       invalid_credentials: lang === "ge" ? "მეილი ან პაროლი არასწორია." : "Incorrect email or password.",
     };
@@ -39,6 +52,7 @@ export default function AuthFlow({ user, lang, setLang, onAuthComplete }) {
   const handlePhotoPick = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setError("");
     try {
       const dataUrl = await compressProfilePhoto(file, 256);
       setPhoto(dataUrl);
@@ -49,32 +63,51 @@ export default function AuthFlow({ user, lang, setLang, onAuthComplete }) {
     }
   };
 
-  const handleAuthSubmit = (e) => {
+  const handleAuthSubmit = async (e) => {
     e.preventDefault();
+    if (submitting) return;
     setError("");
-    const result =
-      mode === "register"
-        ? registerUser({ name, email, password })
-        : loginUser({ email, password });
+    setSubmitting(true);
 
-    if (result.error) {
-      setError(translateError(result.error));
-      return;
+    try {
+      const result =
+        mode === "register"
+          ? await registerUser({ name, email, password })
+          : await loginUser({ email, password });
+
+      if (result.error) {
+        setError(translateError(result.error));
+        return;
+      }
+      onAuthComplete(result.user);
+    } catch (err) {
+      setError(err?.message || "Authentication failed.");
+    } finally {
+      setSubmitting(false);
     }
-    onAuthComplete(result.user);
   };
 
-  const handleOnboardingSubmit = (e) => {
+  const handleOnboardingSubmit = async (e) => {
     e.preventDefault();
-    const updated = updateUser(user.id, {
-      faculty,
-      semester: Number(semester),
-      bio: bio.trim(),
-      avatarColor,
-      photo,
-      onboarded: true,
-    });
-    onAuthComplete(updated);
+    if (submitting || !user?.id) return;
+    setError("");
+    setSubmitting(true);
+
+    try {
+      const updated = await updateUser(user.id, {
+        faculty,
+        semester: Number(semester),
+        bio: bio.trim(),
+        avatarColor,
+        photo,
+        onboarded: true,
+      });
+      onAuthComplete(updated);
+    } catch (err) {
+      setError(err?.message || "Could not save profile.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const initials = (user?.name || "G")
@@ -83,6 +116,11 @@ export default function AuthFlow({ user, lang, setLang, onAuthComplete }) {
     .join("")
     .slice(0, 2)
     .toUpperCase();
+
+  const switchMode = (nextMode) => {
+    setMode(nextMode);
+    setError("");
+  };
 
   return (
     <div className="auth-shell">
@@ -99,14 +137,16 @@ export default function AuthFlow({ user, lang, setLang, onAuthComplete }) {
           </div>
 
           <div className="auth-logo-center">
-            <img
-              src="/gau-christmas.png"
-              alt="GAU"
-              className="auth-top-logo"
-              onError={(e) => {
-                e.currentTarget.style.display = "none";
-              }}
-            />
+            <div className={`auth-logo-clean ${theme === "light" ? "is-light" : "is-dark"}`}>
+              <img
+                src="/gau-christmas.png"
+                alt="GAU"
+                className="auth-top-logo-clean"
+                onError={(e) => {
+                  e.currentTarget.style.display = "none";
+                }}
+              />
+            </div>
             <strong className="auth-brand-title">GAUMARTIVE</strong>
             <span className="auth-brand-sub">GAU Student OS ❄️</span>
           </div>
@@ -114,31 +154,37 @@ export default function AuthFlow({ user, lang, setLang, onAuthComplete }) {
 
         {!needsOnboarding ? (
           <>
-            <div className="auth-tabs">
-              <button
-                type="button"
-                className={`auth-tab ${mode === "register" ? "active" : ""}`}
-                onClick={() => { setMode("register"); setError(""); }}
-              >
-                {lang === "ge" ? "რეგისტრაცია" : "Create Account"}
-              </button>
-              <button
-                type="button"
-                className={`auth-tab ${mode === "login" ? "active" : ""}`}
-                onClick={() => { setMode("login"); setError(""); }}
-              >
-                {lang === "ge" ? "შესვლა" : "Sign In"}
-              </button>
+            <div className="auth-heading-block">
+              <h2>
+                {mode === "login"
+                  ? lang === "ge"
+                    ? "კეთილი იყოს დაბრუნება"
+                    : "Welcome Back"
+                  : lang === "ge"
+                    ? "შექმენი ანგარიში"
+                    : "Create Account"}
+              </h2>
+              <p>
+                {mode === "login"
+                  ? lang === "ge"
+                    ? "შედი შენს GAU Student OS სივრცეში"
+                    : "Sign in to access your GAU Student OS"
+                  : lang === "ge"
+                    ? "დარეგისტრირდი ნებისმიერი @gau.edu.ge მეილით"
+                    : "Join using any @gau.edu.ge email format"}
+              </p>
             </div>
 
-            <div className="gau-red-notice">
-              <ShieldAlert size={18} style={{ flexShrink: 0, marginTop: "2px" }} />
-              <span>
-                {lang === "ge"
-                  ? "არ არის საჭირო ოფიციალური GAU-ს ექაუნთი! უბრალოდ გამოიყენე ნებისმიერი @gau.edu.ge ფორმატის მეილი (მაგ: saxeli@gau.edu.ge) და შენი სასურველი პაროლი."
-                  : "Does NOT need to be an official GAU account! Just use any @gau.edu.ge email format (e.g. name@gau.edu.ge) with your own password."}
-              </span>
-            </div>
+            {mode === "register" && (
+              <div className="gau-red-notice">
+                <ShieldAlert size={18} style={{ flexShrink: 0, marginTop: "2px" }} />
+                <span>
+                  {lang === "ge"
+                    ? "არ არის საჭირო ოფიციალური GAU-ს ექაუნთი! უბრალოდ გამოიყენე ნებისმიერი @gau.edu.ge ფორმატის მეილი (მაგ: saxeli@gau.edu.ge) და შენი სასურველი პაროლი."
+                    : "Does NOT need to be an official GAU account! Just use any @gau.edu.ge email format (e.g. name@gau.edu.ge) with your own password."}
+                </span>
+              </div>
+            )}
 
             {error && <div className="ai-error" style={{ marginBottom: 0 }}>{error}</div>}
 
@@ -187,13 +233,59 @@ export default function AuthFlow({ user, lang, setLang, onAuthComplete }) {
                 </div>
               </label>
 
-              <button type="submit" className="btn btn-primary auth-submit">
-                {mode === "register"
-                  ? lang === "ge" ? "გაგრძელება" : "Continue"
-                  : lang === "ge" ? "სისტემაში შესვლა" : "Sign In"}
-                <ArrowRight size={16} />
+              <button type="submit" className="btn btn-primary auth-submit" disabled={submitting}>
+                {submitting ? (
+                  <>
+                    <Loader2 size={16} className="spin" />
+                    {lang === "ge" ? "იტვირთება..." : "Please wait..."}
+                  </>
+                ) : (
+                  <>
+                    {mode === "login"
+                      ? lang === "ge"
+                        ? "სისტემაში შესვლა"
+                        : "Sign In"
+                      : lang === "ge"
+                        ? "გაგრძელება"
+                        : "Create Account"}
+                    <ArrowRight size={16} />
+                  </>
+                )}
               </button>
             </form>
+
+            {/* Clean, fashionable mode switch prompt */}
+            <div className="auth-switch-bar">
+              {mode === "login" ? (
+                <>
+                  <span>
+                    {lang === "ge" ? "ჯერ არ გაქვს ანგარიში?" : "Don’t have an account yet?"}
+                  </span>
+                  <button
+                    type="button"
+                    className="auth-switch-link"
+                    onClick={() => switchMode("register")}
+                  >
+                    {lang === "ge" ? "დარეგისტრირდი აქ" : "Register here"}
+                    <ArrowRight size={13} />
+                  </button>
+                </>
+              ) : (
+                <>
+                  <span>
+                    {lang === "ge" ? "უკვე გაქვს ანგარიში?" : "Already have an account?"}
+                  </span>
+                  <button
+                    type="button"
+                    className="auth-switch-link"
+                    onClick={() => switchMode("login")}
+                  >
+                    {lang === "ge" ? "შესვლა" : "Sign in"}
+                    <ArrowRight size={13} />
+                  </button>
+                </>
+              )}
+            </div>
           </>
         ) : (
           <form className="auth-form" onSubmit={handleOnboardingSubmit}>
@@ -203,7 +295,9 @@ export default function AuthFlow({ user, lang, setLang, onAuthComplete }) {
                 {lang === "ge" ? "ნაბიჯი 2 / 2 · პროფილის გამართვა" : "STEP 2 OF 2 · PROFILE SETUP"}
               </span>
               <h2 style={{ fontSize: "22px", fontWeight: 800 }}>
-                {lang === "ge" ? `კეთილი იყოს შენი მობრძანება, ${user.name.split(" ")[0]}!` : `Welcome, ${user.name.split(" ")[0]}!`}
+                {lang === "ge"
+                  ? `კეთილი იყოს შენი მობრძანება, ${user.name.split(" ")[0]}!`
+                  : `Welcome, ${user.name.split(" ")[0]}!`}
               </h2>
               <p style={{ color: "var(--text-secondary)", fontSize: "13.5px", marginTop: "4px" }}>
                 {lang === "ge"
@@ -211,6 +305,8 @@ export default function AuthFlow({ user, lang, setLang, onAuthComplete }) {
                   : "Pick your faculty, semester, and optionally add a profile photo."}
               </p>
             </div>
+
+            {error && <div className="ai-error" style={{ marginBottom: 0 }}>{error}</div>}
 
             <div className="photo-upload-row">
               <div className="avatar-lg" style={{ background: avatarColor }}>
@@ -220,8 +316,12 @@ export default function AuthFlow({ user, lang, setLang, onAuthComplete }) {
                 <label className="btn btn-soft" style={{ cursor: "pointer", padding: "8px 13px", fontSize: "12.5px" }}>
                   <Camera size={14} />
                   {photo
-                    ? lang === "ge" ? "ფოტოს შეცვლა" : "Change Photo"
-                    : lang === "ge" ? "ფოტოს ატვირთვა" : "Upload Photo"}
+                    ? lang === "ge"
+                      ? "ფოტოს შეცვლა"
+                      : "Change Photo"
+                    : lang === "ge"
+                      ? "ფოტოს ატვირთვა"
+                      : "Upload Photo"}
                   <input type="file" accept="image/*" onChange={handlePhotoPick} hidden />
                 </label>
                 {photo && (
@@ -305,9 +405,18 @@ export default function AuthFlow({ user, lang, setLang, onAuthComplete }) {
               />
             </label>
 
-            <button type="submit" className="btn btn-primary auth-submit">
-              {lang === "ge" ? "GAUMARTIVE-ის გახსნა" : "Enter GAUMARTIVE"}
-              <ArrowRight size={16} />
+            <button type="submit" className="btn btn-primary auth-submit" disabled={submitting}>
+              {submitting ? (
+                <>
+                  <Loader2 size={16} className="spin" />
+                  {lang === "ge" ? "ინახება..." : "Saving..."}
+                </>
+              ) : (
+                <>
+                  {lang === "ge" ? "GAUMARTIVE-ის გახსნა" : "Enter GAUMARTIVE"}
+                  <ArrowRight size={16} />
+                </>
+              )}
             </button>
           </form>
         )}
