@@ -93,8 +93,8 @@ export default function AIHub({ lang }) {
   }, [doc, tab, messages, cheatsheet, cards, cardStatus, quiz, answers]);
 
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, asking]);
+  chatEndRef.current?.scrollIntoView({ behavior: asking ? "auto" : "smooth" });
+}, [messages, asking]);
 
   const parseError = async (res, fallback) => {
     if (res.status === 429) {
@@ -490,13 +490,13 @@ export default function AIHub({ lang }) {
                 <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
                   {cheatsheet && (
                     <>
-                      <button className="btn" onClick={handleCopySheet}>
+                      <button className="ai-tab" onClick={handleCopySheet}>
                         {copied ? <Check size={15} /> : <Copy size={15} />}
                         {copied
                           ? lang === "ge" ? "დაკოპირდა" : "Copied"
                           : lang === "ge" ? "კოპირება" : "Copy"}
                       </button>
-                      <button className="btn" onClick={handlePrintSheet}>
+                      <button className="ai-tab" onClick={handlePrintSheet}>
                         <Printer size={15} />
                         {lang === "ge" ? "PDF / ბეჭდვა" : "Save PDF"}
                       </button>
@@ -538,7 +538,7 @@ export default function AIHub({ lang }) {
                 <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
                   {cards.length > 0 && (
                     <button
-                      className="btn"
+                      className="ai-tab"
                       onClick={() => {
                         setReviewOnly((v) => !v);
                         setCardPos(0);
@@ -605,23 +605,31 @@ export default function AIHub({ lang }) {
                       </div>
 
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
-                        <button className="btn" onClick={() => stepCard(-1)}>
+                        <button className="ai-tab" onClick={() => stepCard(-1)}>
                           <ChevronLeft size={16} /> {lang === "ge" ? "წინა" : "Prev"}
                         </button>
 
                         <div style={{ display: "flex", gap: "8px" }}>
-                          <button className="btn" onClick={() => markCard("review")}>
+                          <button
+                            className="ai-tab"
+                            onClick={() => markCard("review")}
+                            style={{ borderColor: "rgba(245, 158, 11, 0.45)", color: "#fbbf24" }}
+                          >
                             <XCircle size={15} /> {lang === "ge" ? "გამეორება" : "Review Again"}
                           </button>
-                          <button className="btn btn-primary" onClick={() => markCard("known")}>
+                          <button
+                            className="ai-tab"
+                            onClick={() => markCard("known")}
+                            style={{ background: "#16a34a", borderColor: "#16a34a", color: "#fff" }}
+                          >
                             <CheckCircle2 size={15} /> {lang === "ge" ? "ვიცი" : "Know It"}
                           </button>
                         </div>
 
-                        <button className="btn" onClick={() => stepCard(1)}>
+                        <button className="ai-tab" onClick={() => stepCard(1)}>
                           {lang === "ge" ? "შემდეგი" : "Next"} <ChevronRight size={16} />
                         </button>
-                      </div>
+                      </div>                      
                     </>
                   ) : (
                     <div className="ai-empty" style={{ padding: "32px 16px" }}>
