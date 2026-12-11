@@ -87,28 +87,7 @@ export default function AuthFlow({ user, lang, setLang, onAuthComplete }) {
   return (
     <div className="auth-shell">
       <div className="auth-card view-enter">
-        <div className="auth-top-row">
-          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-            <img
-              src="/gaumartive-icon.png"
-              alt="GAUMARTIVE"
-              className="app-icon-img"
-              onError={(e) => { e.currentTarget.style.display = "none"; }}
-            />
-            <div>
-              <strong style={{ display: "block", fontSize: "16px" }}>GAUMARTIVE</strong>
-              <span style={{ fontSize: "11.5px", color: "var(--text-muted)" }}>GAU Student OS ❄️</span>
-            </div>
-          </div>
-
-          <button className="lang-btn" onClick={() => setLang((l) => (l === "ge" ? "en" : "ge"))}>
-            {lang === "ge" ? "🇬🇪 GE → EN" : "🇬🇧 EN → GE"}
-          </button>
-        </div>
-
-        {!needsOnboarding ? (
-          <>
-            <div className="auth-header-stack">
+        <div className="auth-header-stack">
           <div className="auth-lang-corner">
             <button
               type="button"
@@ -132,6 +111,25 @@ export default function AuthFlow({ user, lang, setLang, onAuthComplete }) {
             <span className="auth-brand-sub">GAU Student OS ❄️</span>
           </div>
         </div>
+
+        {!needsOnboarding ? (
+          <>
+            <div className="auth-tabs">
+              <button
+                type="button"
+                className={`auth-tab ${mode === "register" ? "active" : ""}`}
+                onClick={() => { setMode("register"); setError(""); }}
+              >
+                {lang === "ge" ? "რეგისტრაცია" : "Create Account"}
+              </button>
+              <button
+                type="button"
+                className={`auth-tab ${mode === "login" ? "active" : ""}`}
+                onClick={() => { setMode("login"); setError(""); }}
+              >
+                {lang === "ge" ? "შესვლა" : "Sign In"}
+              </button>
+            </div>
 
             <div className="gau-red-notice">
               <ShieldAlert size={18} style={{ flexShrink: 0, marginTop: "2px" }} />
@@ -214,7 +212,6 @@ export default function AuthFlow({ user, lang, setLang, onAuthComplete }) {
               </p>
             </div>
 
-            {/* Profile Photo Picker */}
             <div className="photo-upload-row">
               <div className="avatar-lg" style={{ background: avatarColor }}>
                 {photo ? <img src={photo} alt="Preview" className="avatar-img" /> : initials}

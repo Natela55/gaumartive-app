@@ -809,8 +809,20 @@ button, input, select { font-family: inherit; color: inherit; }
 
 .sem-picker {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 8px;
+}
+
+.sem-segments {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.mini-sem-bar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
 }
 .sem-chip {
   padding: 9px 0;
@@ -893,11 +905,6 @@ button, input, select { font-family: inherit; color: inherit; }
   font-size: 13px;
   font-weight: 700;
 }
-.sem-segments {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
-}
 
 .sem-seg {
   padding: 8px 0;
@@ -967,11 +974,6 @@ button, input, select { font-family: inherit; color: inherit; }
   display: flex;
   align-items: center;
   gap: 12px;
-}
-.mini-sem-bar {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 6px;
 }
 .mini-sem-bar span {
   height: 6px;

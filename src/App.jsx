@@ -31,21 +31,6 @@ import {
 const ROUTE_KEY = "gaumartive_route_v1";
 const VALID_ROUTES = ["dashboard", "schedule", "grade-sim", "skill-tree", "ai-hub", "profiles"];
 
-const [route, setRoute] = useState(() => {
-  try {
-    const saved = localStorage.getItem(ROUTE_KEY);
-    return saved && VALID_ROUTES.includes(saved) ? saved : "dashboard";
-  } catch {
-    return "dashboard";
-  }
-});
-
-useEffect(() => {
-  try {
-    localStorage.setItem(ROUTE_KEY, route);
-  } catch {}
-}, [route]);
-
 function getDashboardStats() {
   let classes = [];
   try {
@@ -265,6 +250,14 @@ export default function App() {
 
       <aside className="sidebar">
         <div className="brand brand-centered" onClick={() => setRoute("dashboard")}>
+          <img
+            src="/gau-christmas.png"
+            alt="GAUMARTIVE"
+            className="brand-center-logo"
+            onError={(e) => {
+              e.currentTarget.style.display = "none";
+            }}
+          />
           <div className="brand-center-text">
             <span className="brand-name">GAUMARTIVE</span>
             <span className="brand-sub">GAU Student OS ❄️</span>
