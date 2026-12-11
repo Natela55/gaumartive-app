@@ -809,8 +809,8 @@ button, input, select { font-family: inherit; color: inherit; }
 
 .sem-picker {
   display: grid;
-  grid-template-columns: repeat(8, 1fr);
-  gap: 6px;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
 }
 .sem-chip {
   padding: 9px 0;
@@ -895,9 +895,10 @@ button, input, select { font-family: inherit; color: inherit; }
 }
 .sem-segments {
   display: grid;
-  grid-template-columns: repeat(8, 1fr);
-  gap: 6px;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
 }
+
 .sem-seg {
   padding: 8px 0;
   border-radius: 10px;
@@ -969,8 +970,8 @@ button, input, select { font-family: inherit; color: inherit; }
 }
 .mini-sem-bar {
   display: grid;
-  grid-template-columns: repeat(8, 1fr);
-  gap: 4px;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
 }
 .mini-sem-bar span {
   height: 6px;

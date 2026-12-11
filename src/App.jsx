@@ -406,7 +406,7 @@ export default function App() {
                 <article className="card span-2 holiday-card" onClick={() => setRoute("profiles")}>
                   <div className="card-head-row">
                     <span className="pill pill-mint">
-                      {lang === "ge" ? `სემესტრი ${user.semester || 1} / 8` : `Semester ${user.semester || 1} / 8`}
+                      {lang === "ge" ? `სემესტრი ${user.semester || 1} / 4` : `Semester ${user.semester || 1} / 4`}
                     </span>
                     <span className="pill pill-violet">{user.email}</span>
                   </div>

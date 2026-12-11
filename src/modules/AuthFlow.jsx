@@ -212,7 +212,7 @@ export default function AuthFlow({ user, lang, setLang, theme, onAuthComplete })
             <div className="auth-field">
               <span>{lang === "ge" ? "რომელ სემესტრზე ხარ?" : "Which semester are you in?"}</span>
               <div className="sem-picker">
-                {[1, 2, 3, 4, 5, 6, 7, 8].map((s) => (
+                {[1, 2, 3, 4].map((s) => (
                   <button
                     key={s}
                     type="button"

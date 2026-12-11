@@ -24,9 +24,8 @@ import {
 } from "../utils/authStore";
 
 function SemesterDisplayer({ semester, lang }) {
-  const current = Math.min(8, Math.max(1, Number(semester) || 1));
-  const year = Math.ceil(current / 2);
-  const pct = Math.round((current / 8) * 100);
+  const current = Math.min(4, Math.max(1, Number(semester) || 1));
+  const pct = Math.round((current / 4) * 100);
 
   return (
     <div className="sem-displayer">
@@ -34,13 +33,13 @@ function SemesterDisplayer({ semester, lang }) {
         <span>
           <GraduationCap size={15} style={{ verticalAlign: "middle", marginRight: 6 }} />
           {lang === "ge"
-            ? `სემესტრი ${current} / 8 · კურსი ${year}`
-            : `Semester ${current} of 8 · Year ${year}`}
+            ? `სემესტრი ${current} / 4`
+            : `Semester ${current} of 4`}
         </span>
         <span className="mono">{pct}%</span>
       </div>
       <div className="sem-segments">
-        {[1, 2, 3, 4, 5, 6, 7, 8].map((s) => (
+        {[1, 2, 3, 4].map((s) => (
           <div
             key={s}
             className={`sem-seg ${s < current ? "done" : s === current ? "now" : ""}`}
@@ -256,9 +255,9 @@ export default function Profiles({ user, myStats, lang, onUserChange, onLogout }
                 </div>
 
                 <div className="auth-field">
-                  <span>{lang === "ge" ? "სემესტრი (1–8)" : "Semester (1–8)"}</span>
+                  <span>{lang === "ge" ? "სემესტრი (1–4)" : "Semester (1–4)"}</span>
                   <div className="sem-picker">
-                    {[1, 2, 3, 4, 5, 6, 7, 8].map((s) => (
+                    {[1, 2, 3, 4].map((s) => (
                       <button
                         key={s}
                         type="button"
@@ -347,7 +346,7 @@ export default function Profiles({ user, myStats, lang, onUserChange, onLogout }
                   <span className="pill pill-violet">{me.name} ({lang === "ge" ? "შენ" : "You"})</span>
                   <div className="compare-row"><span>GPA</span><strong>{Number(me.gpa || 0).toFixed(2)}</strong></div>
                   <div className="compare-row"><span>ECTS</span><strong>{me.ects || 0} / 240</strong></div>
-                  <div className="compare-row"><span>{lang === "ge" ? "სემესტრი" : "Semester"}</span><strong>{me.semester || 1} / 8</strong></div>
+                  <div className="compare-row"><span>{lang === "ge" ? "სემესტრი" : "Semester"}</span><strong>{me.semester || 1} / 4</strong></div>
                 </div>
                 <div>
                   <span className="pill pill-sky">{comparePeer.name}</span>
@@ -436,8 +435,8 @@ export default function Profiles({ user, myStats, lang, onUserChange, onLogout }
                   {peer.bio && <p style={{ fontSize: "13px" }}>{peer.bio}</p>}
 
                   {/* Mini Semester Bar */}
-                  <div className="mini-sem-bar" title={`Semester ${peer.semester || 1}/8`}>
-                    {[1, 2, 3, 4, 5, 6, 7, 8].map((s) => (
+                  <div className="mini-sem-bar" title={`Semester ${peer.semester || 1}/4`}>
+                    {[1, 2, 3, 4].map((s) => (
                       <span key={s} className={s <= (peer.semester || 1) ? "filled" : ""} />
                     ))}
                   </div>
