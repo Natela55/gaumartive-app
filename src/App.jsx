@@ -139,7 +139,14 @@ export default function App() {
       return "dashboard";
     }
   });
-  const [lang, setLang] = useState("ge");
+  const [lang, setLang] = useState(() => {
+    try {
+      const savedLang = localStorage.getItem("gaumartive_lang");
+      return savedLang === "en" || savedLang === "ge" ? savedLang : "ge";
+    } catch {
+      return "ge";
+    }
+  });
   const [theme, setTheme] = useState(() => {
     try {
       return localStorage.getItem("gaumartive_theme") || "dark";
@@ -156,54 +163,66 @@ export default function App() {
     try {
       localStorage.setItem(ROUTE_KEY, route);
     } catch {
-      // ignore
+      // ignore storage quota/privacy errors
     }
   }, [route]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("gaumartive_lang", lang);
+    } catch {
+      // ignore storage quota/privacy errors
+    }
+  }, [lang]);
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
     try {
       localStorage.setItem("gaumartive_theme", theme);
     } catch {
-      // ignore
+      // ignore storage quota/privacy errors
     }
   }, [theme]);
 
   useEffect(() => {
-    const id = setInterval(() => setXmas(getChristmasCountdown()), 1000);
+    const id = setInterval(() => {
+      setXmas(getChristmasCountdown());
+    }, 1000);
     return () => clearInterval(id);
   }, []);
 
   useEffect(() => {
     if (!timerRunning) return;
     const id = setInterval(() => {
-      setSecondsLeft((s) => {
-        if (s <= 1) {
+      setSecondsLeft((prev) => {
+        if (prev <= 1) {
           setTimerRunning(false);
           return 0;
         }
-        return s - 1;
+        return prev - 1;
       });
     }, 1000);
     return () => clearInterval(id);
   }, [timerRunning]);
 
   const stats = getDashboardStats();
+  const { classCount, gpa, ects } = stats;
 
   useEffect(() => {
-    if (user?.id) {
-      syncUserAcademicStats(user.id, stats);
-    }
-  }, [user?.id, stats.classCount, stats.gpa, stats.ects]);
+    if (!user?.id) return;
+    syncUserAcademicStats(user.id, { classCount, gpa, ects });
+  }, [user?.id, classCount, gpa, ects]);
 
   const handleLogout = () => {
     logoutUser();
     setUser(null);
     setRoute("dashboard");
+    setTimerRunning(false);
+    setSecondsLeft(25 * 60);
     try {
       localStorage.removeItem(ROUTE_KEY);
     } catch {
-      // ignore
+      // ignore storage quota/privacy errors
     }
   };
 
