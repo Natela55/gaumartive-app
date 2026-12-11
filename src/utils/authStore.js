@@ -215,12 +215,6 @@ export function isValidGauEmail(email) {
   return /^[^\s@]+@gau\.edu\.ge$/i.test((email || "").trim());
 }
 
-export function getFacultyLabel(id, lang) {
-  const found = FACULTIES.find((f) => f.id === id);
-  if (!found) return id || "GAU";
-  return lang === "ge" ? found.ge : found.en;
-}
-
 export function clampSemester(sem) {
   return Math.min(MAX_SEMESTERS, Math.max(1, Number(sem) || 1));
 }
