@@ -1,17 +1,18 @@
 import { useState } from "react";
-import { Mail, Lock, User, GraduationCap, ShieldAlert, ArrowRight, Sparkles } from "lucide-react";
+import { Mail, Lock, User, GraduationCap, ShieldAlert, ArrowRight, Sparkles, Camera, X } from "lucide-react";
 import {
   FACULTIES,
   AVATAR_COLORS,
   loginUser,
   registerUser,
   updateUser,
+  compressProfilePhoto,
 } from "../utils/authStore";
 
-export default function AuthFlow({ user, lang, setLang, theme, onAuthComplete }) {
+export default function AuthFlow({ user, lang, setLang, onAuthComplete }) {
   const needsOnboarding = Boolean(user && !user.onboarded);
 
-  const [mode, setMode] = useState("register"); // register | login
+  const [mode, setMode] = useState("register");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -22,7 +23,7 @@ export default function AuthFlow({ user, lang, setLang, theme, onAuthComplete })
   const [semester, setSemester] = useState(1);
   const [bio, setBio] = useState("");
   const [avatarColor, setAvatarColor] = useState(user?.avatarColor || AVATAR_COLORS[0]);
-  const [logoFailed, setLogoFailed] = useState(false);
+  const [photo, setPhoto] = useState(user?.photo || "");
 
   const translateError = (code) => {
     const map = {
@@ -35,10 +36,22 @@ export default function AuthFlow({ user, lang, setLang, theme, onAuthComplete })
     return map[code] || code;
   };
 
+  const handlePhotoPick = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const dataUrl = await compressProfilePhoto(file, 256);
+      setPhoto(dataUrl);
+    } catch {
+      setError(lang === "ge" ? "ფოტოს ატვირთვა ვერ მოხერხდა." : "Could not process image.");
+    } finally {
+      e.target.value = "";
+    }
+  };
+
   const handleAuthSubmit = (e) => {
     e.preventDefault();
     setError("");
-
     const result =
       mode === "register"
         ? registerUser({ name, email, password })
@@ -58,27 +71,30 @@ export default function AuthFlow({ user, lang, setLang, theme, onAuthComplete })
       semester: Number(semester),
       bio: bio.trim(),
       avatarColor,
+      photo,
       onboarded: true,
     });
     onAuthComplete(updated);
   };
+
+  const initials = (user?.name || "G")
+    .split(" ")
+    .map((w) => w[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
 
   return (
     <div className="auth-shell">
       <div className="auth-card view-enter">
         <div className="auth-top-row">
           <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-            {!logoFailed ? (
-              <img
-                src="/gau-christmas.png"
-                alt="GAU"
-                onError={() => setLogoFailed(true)}
-                className={`gau-logo-img ${theme === "dark" ? "gau-logo-pill" : ""}`}
-                style={{ height: "38px" }}
-              />
-            ) : (
-              <div className="brand-mark">G</div>
-            )}
+            <img
+              src="/gaumartive-icon.png"
+              alt="GAUMARTIVE"
+              className="app-icon-img"
+              onError={(e) => { e.currentTarget.style.display = "none"; }}
+            />
             <div>
               <strong style={{ display: "block", fontSize: "16px" }}>GAUMARTIVE</strong>
               <span style={{ fontSize: "11.5px", color: "var(--text-muted)" }}>GAU Student OS ❄️</span>
@@ -109,7 +125,6 @@ export default function AuthFlow({ user, lang, setLang, theme, onAuthComplete })
               </button>
             </div>
 
-            {/* Required RED disclaimer */}
             <div className="gau-red-notice">
               <ShieldAlert size={18} style={{ flexShrink: 0, marginTop: "2px" }} />
               <span>
@@ -131,7 +146,7 @@ export default function AuthFlow({ user, lang, setLang, theme, onAuthComplete })
                       type="text"
                       value={name}
                       onChange={(e) => setName(e.target.value)}
-                      placeholder={lang === "ge" ? "მაგ: ნიკოლოზ ნათელაშვილი" : "e.g. Nikoloz Natelashvili"}
+                      placeholder={lang === "ge" ? "მაგ: მარიამ ლომიძე" : "e.g. Mariam Lomidze"}
                       required
                     />
                   </div>
@@ -186,9 +201,35 @@ export default function AuthFlow({ user, lang, setLang, theme, onAuthComplete })
               </h2>
               <p style={{ color: "var(--text-secondary)", fontSize: "13.5px", marginTop: "4px" }}>
                 {lang === "ge"
-                  ? "აირჩიე ფაკულტეტი და სემესტრი შენი პროფილისა და სტატისტიკისთვის."
-                  : "Pick your faculty and current semester so your profile displays accurately."}
+                  ? "აირჩიე ფაკულტეტი, სემესტრი და სურვილისამებრ დაამატე პროფილის ფოტო."
+                  : "Pick your faculty, semester, and optionally add a profile photo."}
               </p>
+            </div>
+
+            {/* Profile Photo Picker */}
+            <div className="photo-upload-row">
+              <div className="avatar-lg" style={{ background: avatarColor }}>
+                {photo ? <img src={photo} alt="Preview" className="avatar-img" /> : initials}
+              </div>
+              <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                <label className="btn btn-soft" style={{ cursor: "pointer", padding: "8px 13px", fontSize: "12.5px" }}>
+                  <Camera size={14} />
+                  {photo
+                    ? lang === "ge" ? "ფოტოს შეცვლა" : "Change Photo"
+                    : lang === "ge" ? "ფოტოს ატვირთვა" : "Upload Photo"}
+                  <input type="file" accept="image/*" onChange={handlePhotoPick} hidden />
+                </label>
+                {photo && (
+                  <button
+                    type="button"
+                    className="btn btn-soft"
+                    style={{ padding: "8px 10px", fontSize: "12.5px", color: "var(--coral)" }}
+                    onClick={() => setPhoto("")}
+                  >
+                    <X size={14} />
+                  </button>
+                )}
+              </div>
             </div>
 
             <label className="auth-field">
@@ -210,23 +251,23 @@ export default function AuthFlow({ user, lang, setLang, theme, onAuthComplete })
             </label>
 
             <div className="auth-field">
-              <span>{lang === "ge" ? "რომელ სემესტრზე ხარ?" : "Which semester are you in?"}</span>
+              <span>{lang === "ge" ? "რომელ სემესტრზე ხარ? (1–3)" : "Which semester are you in? (1–3)"}</span>
               <div className="sem-picker">
-                {[1, 2, 3, 4].map((s) => (
+                {[1, 2, 3].map((s) => (
                   <button
                     key={s}
                     type="button"
                     className={`sem-chip ${semester === s ? "active" : ""}`}
                     onClick={() => setSemester(s)}
                   >
-                    {s}
+                    {lang === "ge" ? `სემესტრი ${s}` : `Sem ${s}`}
                   </button>
                 ))}
               </div>
             </div>
 
             <div className="auth-field">
-              <span>{lang === "ge" ? "ავატარის ფერი" : "Profile Accent Color"}</span>
+              <span>{lang === "ge" ? "ავატარის ფერი" : "Fallback Avatar Color"}</span>
               <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
                 {AVATAR_COLORS.map((c) => (
                   <button

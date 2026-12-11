@@ -196,17 +196,12 @@ export default function App() {
           onClick={() => setRoute("dashboard")}
           style={{ flexDirection: "column", alignItems: "flex-start", gap: "8px" }}
         >
-          {!logoFailed ? (
-            <img
-              src="/gau-christmas.png"
-              alt="GAU"
-              onError={() => setLogoFailed(true)}
-              className={`gau-logo-img ${theme === "dark" ? "gau-logo-pill" : ""}`}
-              style={{ height: "44px" }}
-            />
-          ) : (
-            <div className="brand-mark">G</div>
-          )}
+          <img
+            src="/gau-christmas.png"
+            alt="GAU"
+            className={`gau-logo-img ${theme === "dark" ? "gau-logo-pill" : ""}`}
+            style={{ height: "46px" }}
+          />
           <div>
             <span className="brand-name">GAUMARTIVE</span>
             <span className="brand-sub">GAU Student OS ❄️</span>
@@ -406,8 +401,8 @@ export default function App() {
                 <article className="card span-2 holiday-card" onClick={() => setRoute("profiles")}>
                   <div className="card-head-row">
                     <span className="pill pill-mint">
-                      {lang === "ge" ? `სემესტრი ${user.semester || 1} / 4` : `Semester ${user.semester || 1} / 4`}
-                    </span>
+                    {lang === "ge" ? `სემესტრი ${Math.min(3, user.semester || 1)} / 3` : `Semester ${Math.min(3, user.semester || 1)} / 3`}
+                  </span>
                     <span className="pill pill-violet">{user.email}</span>
                   </div>
                   <h2>{lang === "ge" ? "შენი პროფილი და GAU თანაკურსელები" : "Your Profile & GAU Community"}</h2>

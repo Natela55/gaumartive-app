@@ -12,20 +12,47 @@ import {
   ArrowLeftRight,
   BookOpen,
   Award,
+  Camera,
+  Trash2,
+  Shield,
+  Download,
 } from "lucide-react";
 import {
   FACULTIES,
   AVATAR_COLORS,
+  MAX_SEMESTERS,
   loadUsers,
   updateUser,
+  deleteUserAccount,
   toggleFollowUser,
   toggleKudosUser,
   getFacultyLabel,
+  getFollowers,
+  getFollowing,
+  matchesBilingualSearch,
+  compressProfilePhoto,
+  clampSemester,
+  isHiddenOwner,
 } from "../utils/authStore";
 
+function Avatar({ user, size = "md" }) {
+  const initials = (user?.name || "G")
+    .split(" ")
+    .map((w) => w[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+
+  return (
+    <div className={`avatar-${size}`} style={{ background: user?.avatarColor || "var(--violet)" }}>
+      {user?.photo ? <img src={user.photo} alt={user.name} className="avatar-img" /> : initials}
+    </div>
+  );
+}
+
 function SemesterDisplayer({ semester, lang }) {
-  const current = Math.min(4, Math.max(1, Number(semester) || 1));
-  const pct = Math.round((current / 4) * 100);
+  const current = clampSemester(semester);
+  const pct = Math.round((current / MAX_SEMESTERS) * 100);
 
   return (
     <div className="sem-displayer">
@@ -33,19 +60,18 @@ function SemesterDisplayer({ semester, lang }) {
         <span>
           <GraduationCap size={15} style={{ verticalAlign: "middle", marginRight: 6 }} />
           {lang === "ge"
-            ? `სემესტრი ${current} / 4`
-            : `Semester ${current} of 4`}
+            ? `სემესტრი ${current} / ${MAX_SEMESTERS}`
+            : `Semester ${current} of ${MAX_SEMESTERS}`}
         </span>
         <span className="mono">{pct}%</span>
       </div>
       <div className="sem-segments">
-        {[1, 2, 3, 4].map((s) => (
+        {[1, 2, 3].map((s) => (
           <div
             key={s}
             className={`sem-seg ${s < current ? "done" : s === current ? "now" : ""}`}
-            title={`${lang === "ge" ? "სემესტრი" : "Semester"} ${s}`}
           >
-            {s}
+            {lang === "ge" ? `სემ ${s}` : `Sem ${s}`}
           </div>
         ))}
       </div>
@@ -54,21 +80,28 @@ function SemesterDisplayer({ semester, lang }) {
 }
 
 export default function Profiles({ user, myStats, lang, onUserChange, onLogout }) {
+  const ownerAccess = isHiddenOwner(user);
   const [users, setUsers] = useState(() => loadUsers());
-  const [subTab, setSubTab] = useState("me"); // me | community
+  const [subTab, setSubTab] = useState("me"); // me | community | hidden_console
   const [selectedId, setSelectedId] = useState(null);
   const [compareWithId, setCompareWithId] = useState(null);
+  const [followModal, setFollowModal] = useState(null); // { title, list }
   const [search, setSearch] = useState("");
   const [facultyFilter, setFacultyFilter] = useState("all");
+  const [photoError, setPhotoError] = useState("");
 
-  // Edit profile state
+  // Edit own profile state
   const [editing, setEditing] = useState(false);
   const [editName, setEditName] = useState(user.name);
   const [editFaculty, setEditFaculty] = useState(user.faculty || FACULTIES[0].id);
-  const [editSemester, setEditSemester] = useState(user.semester || 1);
+  const [editSemester, setEditSemester] = useState(clampSemester(user.semester));
   const [editBio, setEditBio] = useState(user.bio || "");
   const [editStatus, setEditStatus] = useState(user.status || "Studying");
   const [editColor, setEditColor] = useState(user.avatarColor || AVATAR_COLORS[0]);
+  const [editPhoto, setEditPhoto] = useState(user.photo || "");
+
+  // Hidden owner target edit
+  const [ownerEditTarget, setOwnerEditTarget] = useState(null);
 
   const enrichedUsers = useMemo(() => {
     return users.map((u) =>
@@ -86,29 +119,56 @@ export default function Profiles({ user, myStats, lang, onUserChange, onLogout }
   const me = enrichedUsers.find((u) => u.id === user.id) || { ...user, ...myStats };
   const peers = enrichedUsers.filter((u) => u.id !== user.id && u.onboarded !== false);
 
+  const myFollowers = getFollowers(enrichedUsers, me.id);
+  const myFollowing = getFollowing(enrichedUsers, me.id);
+
   const filteredPeers = peers.filter((p) => {
     const matchesFaculty = facultyFilter === "all" || p.faculty === facultyFilter;
-    const q = search.trim().toLowerCase();
-    const matchesSearch =
-      !q ||
-      p.name.toLowerCase().includes(q) ||
-      p.email.toLowerCase().includes(q) ||
-      (p.bio || "").toLowerCase().includes(q);
-    return matchesFaculty && matchesSearch;
+    const matchesQuery = matchesBilingualSearch(
+      search,
+      p.name,
+      p.email,
+      p.bio,
+      getFacultyLabel(p.faculty, "ge"),
+      getFacultyLabel(p.faculty, "en")
+    );
+    return matchesFaculty && matchesQuery;
   });
 
   const selectedPeer = selectedId ? enrichedUsers.find((u) => u.id === selectedId) : null;
   const comparePeer = compareWithId ? enrichedUsers.find((u) => u.id === compareWithId) : null;
+
+  const handlePhotoUpload = async (e, onSuccess) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setPhotoError("");
+    try {
+      const dataUrl = await compressProfilePhoto(file, 256);
+      onSuccess(dataUrl);
+    } catch {
+      setPhotoError(lang === "ge" ? "ფოტოს ატვირთვა ვერ მოხერხდა." : "Could not process image.");
+    } finally {
+      e.target.value = "";
+    }
+  };
+
+  const handleQuickPhotoChange = (dataUrl) => {
+    const updated = updateUser(user.id, { photo: dataUrl });
+    setEditPhoto(dataUrl);
+    setUsers(loadUsers());
+    if (updated) onUserChange(updated);
+  };
 
   const handleSaveEdit = (e) => {
     e.preventDefault();
     const updated = updateUser(user.id, {
       name: editName.trim() || user.name,
       faculty: editFaculty,
-      semester: Number(editSemester),
+      semester: clampSemester(editSemester),
       bio: editBio.trim(),
       status: editStatus.trim() || "Studying",
       avatarColor: editColor,
+      photo: editPhoto,
     });
     setUsers(loadUsers());
     if (updated) onUserChange(updated);
@@ -127,13 +187,45 @@ export default function Profiles({ user, myStats, lang, onUserChange, onLogout }
     if (res.me) onUserChange(res.me);
   };
 
-  const getInitials = (fullName) =>
-    (fullName || "G")
-      .split(" ")
-      .map((w) => w[0])
-      .join("")
-      .slice(0, 2)
-      .toUpperCase();
+  // Hidden owner actions
+  const handleOwnerSaveTarget = (e) => {
+    e.preventDefault();
+    if (!ownerAccess || !ownerEditTarget) return;
+    updateUser(ownerEditTarget.id, {
+      name: ownerEditTarget.name.trim(),
+      faculty: ownerEditTarget.faculty,
+      semester: clampSemester(ownerEditTarget.semester),
+      bio: ownerEditTarget.bio,
+      kudos: Math.max(0, Number(ownerEditTarget.kudos) || 0),
+    });
+    const fresh = loadUsers();
+    setUsers(fresh);
+    if (ownerEditTarget.id === user.id) {
+      const updatedMe = fresh.find((u) => u.id === user.id);
+      if (updatedMe) onUserChange(updatedMe);
+    }
+    setOwnerEditTarget(null);
+  };
+
+  const handleOwnerDelete = (targetId) => {
+    if (!ownerAccess || targetId === user.id) return;
+    const cleaned = deleteUserAccount(targetId);
+    setUsers(cleaned);
+    if (selectedId === targetId) setSelectedId(null);
+    if (compareWithId === targetId) setCompareWithId(null);
+  };
+
+  const handleOwnerExport = () => {
+    const blob = new Blob([JSON.stringify(users, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `gaumartive-users-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const roleLabel = lang === "ge" ? "სტუდენტი" : "Student";
 
   return (
     <div className="view-enter">
@@ -145,8 +237,8 @@ export default function Profiles({ user, myStats, lang, onUserChange, onLogout }
           <h1>{lang === "ge" ? "სტუდენტური პროფილები" : "Student Profiles"}</h1>
           <p>
             {lang === "ge"
-              ? "მართე შენი სემესტრი, ნახე თანაკურსელების პროფილები და შეადარე სტატისტიკა."
-              : "Track your semester, connect with GAU peers, send study kudos, and compare stats."}
+              ? "მართე შენი პროფილი, მოძებნე თანაკურსელები ქართულად ან ლათინურად და შეადარე სტატისტიკა."
+              : "Customize your profile, search peers in Georgian or English, and compare stats."}
           </p>
         </div>
 
@@ -163,8 +255,50 @@ export default function Profiles({ user, myStats, lang, onUserChange, onLogout }
           >
             {lang === "ge" ? `სტუდენტები (${peers.length})` : `Students (${peers.length})`}
           </button>
+
+          {/* Completely hidden from regular students */}
+          {ownerAccess && (
+            <button
+              className={`btn ${subTab === "hidden_console" ? "btn-primary" : "btn-soft"}`}
+              onClick={() => setSubTab("hidden_console")}
+              title="Owner Controls"
+            >
+              <Shield size={15} />
+            </button>
+          )}
         </div>
       </div>
+
+      {photoError && <div className="ai-error">{photoError}</div>}
+
+      {/* Followers / Following List Drawer */}
+      {followModal && (
+        <div className="compare-card view-enter" style={{ marginBottom: "18px" }}>
+          <div className="card-head-row">
+            <strong>{followModal.title} ({followModal.list.length})</strong>
+            <button className="del-btn" onClick={() => setFollowModal(null)}>
+              <X size={16} />
+            </button>
+          </div>
+          {followModal.list.length === 0 ? (
+            <p style={{ fontSize: "13px", color: "var(--text-muted)" }}>
+              {lang === "ge" ? "სია ცარიელია." : "No students yet."}
+            </p>
+          ) : (
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "10px" }}>
+              {followModal.list.map((u) => (
+                <div key={u.id} className="follow-chip">
+                  <Avatar user={u} size="sm" />
+                  <div>
+                    <strong style={{ fontSize: "13px", display: "block" }}>{u.name}</strong>
+                    <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>{u.email}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* MY PROFILE TAB */}
       {subTab === "me" && (
@@ -172,13 +306,21 @@ export default function Profiles({ user, myStats, lang, onUserChange, onLogout }
           <div className="profile-hero-card">
             <div className="profile-top">
               <div className="profile-identity">
-                <div className="avatar-lg" style={{ background: me.avatarColor || "var(--violet)" }}>
-                  {getInitials(me.name)}
-                </div>
+                <label className="avatar-upload-trigger" title={lang === "ge" ? "ფოტოს შეცვლა" : "Change photo"}>
+                  <Avatar user={me} size="lg" />
+                  <span className="avatar-cam-badge"><Camera size={12} /></span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => handlePhotoUpload(e, handleQuickPhotoChange)}
+                    hidden
+                  />
+                </label>
                 <div>
                   <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
                     <h2 style={{ fontSize: "22px", fontWeight: 800 }}>{me.name}</h2>
-                    <span className="pill pill-mint">{me.status || "Studying"}</span>
+                    <span className="pill pill-sky">{roleLabel}</span>
+                    {me.status && <span className="pill pill-mint">{me.status}</span>}
                   </div>
                   <div style={{ fontSize: "13px", color: "var(--text-muted)", fontFamily: "var(--font-mono)" }}>
                     {me.email}
@@ -207,29 +349,77 @@ export default function Profiles({ user, myStats, lang, onUserChange, onLogout }
 
             <SemesterDisplayer semester={me.semester} lang={lang} />
 
+            {/* Real Follow Counts + Academic Stats */}
             <div className="profile-stat-grid">
+              <button
+                type="button"
+                className="p-stat p-stat-btn"
+                onClick={() =>
+                  setFollowModal({
+                    title: lang === "ge" ? "მიმდევრები" : "Followers",
+                    list: myFollowers,
+                  })
+                }
+              >
+                <span className="stat-label">{lang === "ge" ? "მიმდევრები" : "Followers"}</span>
+                <strong className="big-num">{myFollowers.length}</strong>
+              </button>
+
+              <button
+                type="button"
+                className="p-stat p-stat-btn"
+                onClick={() =>
+                  setFollowModal({
+                    title: lang === "ge" ? "გამოწერილები" : "Following",
+                    list: myFollowing,
+                  })
+                }
+              >
+                <span className="stat-label">{lang === "ge" ? "გამოწერილი" : "Following"}</span>
+                <strong className="big-num">{myFollowing.length}</strong>
+              </button>
+
               <div className="p-stat">
                 <span className="stat-label">GPA</span>
                 <strong className="big-num">{Number(me.gpa || 0).toFixed(2)}<small>/4.0</small></strong>
               </div>
+
               <div className="p-stat">
-                <span className="stat-label">ECTS</span>
-                <strong className="big-num">{me.ects || 0}<small>/240</small></strong>
-              </div>
-              <div className="p-stat">
-                <span className="stat-label">{lang === "ge" ? "ლექციები" : "Classes"}</span>
-                <strong className="big-num">{me.classesCount || 0}</strong>
-              </div>
-              <div className="p-stat">
-                <span className="stat-label">{lang === "ge" ? "მხარდაჭერა / მიმდევრობა" : "Kudos / Following"}</span>
+                <span className="stat-label">ECTS · Kudos</span>
                 <strong className="big-num">
-                  {me.kudos || 0}<small> 🔥 · {(me.following || []).length} {lang === "ge" ? "მეგ." : "fol"}</small>
+                  {me.ects || 0}<small> · {me.kudos || 0}🔥</small>
                 </strong>
               </div>
             </div>
 
             {editing && (
               <form className="edit-profile-box" onSubmit={handleSaveEdit}>
+                <div className="photo-upload-row">
+                  <Avatar user={{ ...me, photo: editPhoto, avatarColor: editColor }} size="lg" />
+                  <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                    <label className="btn btn-soft" style={{ cursor: "pointer", padding: "8px 13px", fontSize: "12.5px" }}>
+                      <Camera size={14} />
+                      {lang === "ge" ? "ფოტოს ატვირთვა" : "Upload Photo"}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) => handlePhotoUpload(e, (url) => setEditPhoto(url))}
+                        hidden
+                      />
+                    </label>
+                    {editPhoto && (
+                      <button
+                        type="button"
+                        className="btn btn-soft"
+                        style={{ padding: "8px 12px", fontSize: "12.5px", color: "var(--coral)" }}
+                        onClick={() => setEditPhoto("")}
+                      >
+                        <Trash2 size={14} /> {lang === "ge" ? "წაშლა" : "Remove"}
+                      </button>
+                    )}
+                  </div>
+                </div>
+
                 <div className="edit-grid">
                   <label className="auth-field">
                     <span>{lang === "ge" ? "სახელი" : "Name"}</span>
@@ -255,16 +445,16 @@ export default function Profiles({ user, myStats, lang, onUserChange, onLogout }
                 </div>
 
                 <div className="auth-field">
-                  <span>{lang === "ge" ? "სემესტრი (1–4)" : "Semester (1–4)"}</span>
+                  <span>{lang === "ge" ? "სემესტრი (1–3)" : "Semester (1–3)"}</span>
                   <div className="sem-picker">
-                    {[1, 2, 3, 4].map((s) => (
+                    {[1, 2, 3].map((s) => (
                       <button
                         key={s}
                         type="button"
                         className={`sem-chip ${editSemester === s ? "active" : ""}`}
                         onClick={() => setEditSemester(s)}
                       >
-                        {s}
+                        {lang === "ge" ? `სემესტრი ${s}` : `Sem ${s}`}
                       </button>
                     ))}
                   </div>
@@ -307,12 +497,16 @@ export default function Profiles({ user, myStats, lang, onUserChange, onLogout }
       {subTab === "community" && (
         <div className="profile-layout">
           <div className="community-toolbar">
-            <div className="auth-input-wrap" style={{ flex: 1, minWidth: "200px" }}>
+            <div className="auth-input-wrap" style={{ flex: 1, minWidth: "220px" }}>
               <Search size={16} />
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder={lang === "ge" ? "მოძებნე სახელით ან @gau.edu.ge მეილით..." : "Search by name or @gau.edu.ge email..."}
+                placeholder={
+                  lang === "ge"
+                    ? "ძებნა (მაგ: mariam ან მარიამ)..."
+                    : "Search in English or Georgian (e.g. mariam / მარიამ)..."
+                }
               />
             </div>
 
@@ -329,7 +523,7 @@ export default function Profiles({ user, myStats, lang, onUserChange, onLogout }
             </select>
           </div>
 
-          {/* Side-by-side Stat Comparison Drawer */}
+          {/* Side-by-side Stat Comparison */}
           {comparePeer && (
             <div className="compare-card view-enter">
               <div className="card-head-row">
@@ -346,145 +540,273 @@ export default function Profiles({ user, myStats, lang, onUserChange, onLogout }
                   <span className="pill pill-violet">{me.name} ({lang === "ge" ? "შენ" : "You"})</span>
                   <div className="compare-row"><span>GPA</span><strong>{Number(me.gpa || 0).toFixed(2)}</strong></div>
                   <div className="compare-row"><span>ECTS</span><strong>{me.ects || 0} / 240</strong></div>
-                  <div className="compare-row"><span>{lang === "ge" ? "სემესტრი" : "Semester"}</span><strong>{me.semester || 1} / 4</strong></div>
+                  <div className="compare-row"><span>{lang === "ge" ? "სემესტრი" : "Semester"}</span><strong>{clampSemester(me.semester)} / {MAX_SEMESTERS}</strong></div>
+                  <div className="compare-row"><span>{lang === "ge" ? "მიმდევრები" : "Followers"}</span><strong>{myFollowers.length}</strong></div>
                 </div>
                 <div>
                   <span className="pill pill-sky">{comparePeer.name}</span>
                   <div className="compare-row"><span>GPA</span><strong>{Number(comparePeer.gpa || 0).toFixed(2)}</strong></div>
                   <div className="compare-row"><span>ECTS</span><strong>{comparePeer.ects || 0} / 240</strong></div>
-                  <div className="compare-row"><span>{lang === "ge" ? "სემესტრი" : "Semester"}</span><strong>{comparePeer.semester || 1} / 8</strong></div>
+                  <div className="compare-row"><span>{lang === "ge" ? "სემესტრი" : "Semester"}</span><strong>{clampSemester(comparePeer.semester)} / {MAX_SEMESTERS}</strong></div>
+                  <div className="compare-row"><span>{lang === "ge" ? "მიმდევრები" : "Followers"}</span><strong>{getFollowers(enrichedUsers, comparePeer.id).length}</strong></div>
                 </div>
               </div>
             </div>
           )}
 
-          {/* Expanded Single Peer Profile View */}
-          {selectedPeer && (
-            <div className="profile-hero-card view-enter" style={{ marginBottom: "18px" }}>
-              <div className="profile-top">
-                <div className="profile-identity">
-                  <div className="avatar-lg" style={{ background: selectedPeer.avatarColor || "var(--sky)" }}>
-                    {getInitials(selectedPeer.name)}
+          {/* Expanded Peer Profile */}
+          {selectedPeer && (() => {
+            const peerFollowers = getFollowers(enrichedUsers, selectedPeer.id);
+            const peerFollowing = getFollowing(enrichedUsers, selectedPeer.id);
+            return (
+              <div className="profile-hero-card view-enter">
+                <div className="profile-top">
+                  <div className="profile-identity">
+                    <Avatar user={selectedPeer} size="lg" />
+                    <div>
+                      <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                        <h2 style={{ fontSize: "20px", fontWeight: 800 }}>{selectedPeer.name}</h2>
+                        <span className="pill pill-sky">{roleLabel}</span>
+                        {selectedPeer.status && <span className="pill pill-mint">{selectedPeer.status}</span>}
+                      </div>
+                      <div style={{ fontSize: "12.5px", color: "var(--text-muted)", fontFamily: "var(--font-mono)" }}>
+                        {selectedPeer.email}
+                      </div>
+                      <div style={{ fontSize: "13px", color: "var(--text-secondary)", marginTop: "3px" }}>
+                        {getFacultyLabel(selectedPeer.faculty, lang)}
+                      </div>
+                    </div>
                   </div>
-                  <div>
-                    <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-                      <h2 style={{ fontSize: "20px", fontWeight: 800 }}>{selectedPeer.name}</h2>
-                      <span className="pill pill-sky">{selectedPeer.status || "GAU Student"}</span>
-                    </div>
-                    <div style={{ fontSize: "12.5px", color: "var(--text-muted)", fontFamily: "var(--font-mono)" }}>
-                      {selectedPeer.email}
-                    </div>
-                    <div style={{ fontSize: "13px", color: "var(--text-secondary)", marginTop: "3px" }}>
-                      {getFacultyLabel(selectedPeer.faculty, lang)}
-                    </div>
+                  <button className="del-btn" onClick={() => setSelectedId(null)}><X size={18} /></button>
+                </div>
+
+                {selectedPeer.bio && <p className="profile-bio">{selectedPeer.bio}</p>}
+                <SemesterDisplayer semester={selectedPeer.semester} lang={lang} />
+
+                <div className="profile-stat-grid">
+                  <button
+                    type="button"
+                    className="p-stat p-stat-btn"
+                    onClick={() => setFollowModal({ title: `${selectedPeer.name} · ${lang === "ge" ? "მიმდევრები" : "Followers"}`, list: peerFollowers })}
+                  >
+                    <span className="stat-label">{lang === "ge" ? "მიმდევრები" : "Followers"}</span>
+                    <strong className="big-num">{peerFollowers.length}</strong>
+                  </button>
+                  <button
+                    type="button"
+                    className="p-stat p-stat-btn"
+                    onClick={() => setFollowModal({ title: `${selectedPeer.name} · ${lang === "ge" ? "გამოწერილი" : "Following"}`, list: peerFollowing })}
+                  >
+                    <span className="stat-label">{lang === "ge" ? "გამოწერილი" : "Following"}</span>
+                    <strong className="big-num">{peerFollowing.length}</strong>
+                  </button>
+                  <div className="p-stat">
+                    <span className="stat-label"><Award size={12} style={{ marginRight: 4 }} />GPA</span>
+                    <strong className="big-num">{Number(selectedPeer.gpa || 0).toFixed(2)}<small>/4.0</small></strong>
+                  </div>
+                  <div className="p-stat">
+                    <span className="stat-label"><BookOpen size={12} style={{ marginRight: 4 }} />ECTS</span>
+                    <strong className="big-num">{selectedPeer.ects || 0}<small>/240</small></strong>
                   </div>
                 </div>
-                <button className="del-btn" onClick={() => setSelectedId(null)}><X size={18} /></button>
               </div>
+            );
+          })()}
 
-              {selectedPeer.bio && <p className="profile-bio">{selectedPeer.bio}</p>}
-              <SemesterDisplayer semester={selectedPeer.semester} lang={lang} />
-
-              <div className="profile-stat-grid">
-                <div className="p-stat">
-                  <span className="stat-label"><Award size={12} style={{ marginRight: 4 }} />GPA</span>
-                  <strong className="big-num">{Number(selectedPeer.gpa || 0).toFixed(2)}<small>/4.0</small></strong>
-                </div>
-                <div className="p-stat">
-                  <span className="stat-label"><BookOpen size={12} style={{ marginRight: 4 }} />ECTS</span>
-                  <strong className="big-num">{selectedPeer.ects || 0}<small>/240</small></strong>
-                </div>
-                <div className="p-stat">
-                  <span className="stat-label">{lang === "ge" ? "ლექციები" : "Classes"}</span>
-                  <strong className="big-num">{selectedPeer.classesCount || 0}</strong>
-                </div>
-                <div className="p-stat">
-                  <span className="stat-label">Kudos</span>
-                  <strong className="big-num">{selectedPeer.kudos || 0} 🔥</strong>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Peer Cards Grid */}
+          {/* Peer Cards */}
           <div className="peer-grid">
-            {filteredPeers.map((peer) => {
-              const isFollowing = (me.following || []).includes(peer.id);
-              const hasKudos = (me.kudosGiven || []).includes(peer.id);
+            {filteredPeers.length === 0 ? (
+              <div className="ai-empty" style={{ gridColumn: "1 / -1", padding: "36px 12px", textAlign: "center" }}>
+                {lang === "ge" ? "სტუდენტი ვერ მოიძებნა." : "No matching students found."}
+              </div>
+            ) : (
+              filteredPeers.map((peer) => {
+                const isFollowing = (me.following || []).includes(peer.id);
+                const hasKudos = (me.kudosGiven || []).includes(peer.id);
+                const followerCount = getFollowers(enrichedUsers, peer.id).length;
+                const followingCount = (peer.following || []).length;
+                const sem = clampSemester(peer.semester);
 
-              return (
-                <article key={peer.id} className="peer-card">
-                  <div className="peer-head" onClick={() => setSelectedId(peer.id)} style={{ cursor: "pointer" }}>
-                    <div className="avatar-md" style={{ background: peer.avatarColor || "var(--violet)" }}>
-                      {getInitials(peer.name)}
-                    </div>
-                    <div style={{ minWidth: 0, flex: 1 }}>
-                      <strong style={{ display: "block", fontSize: "15px" }}>{peer.name}</strong>
-                      <span style={{ fontSize: "12px", color: "var(--text-muted)", fontFamily: "var(--font-mono)" }}>
-                        {peer.email}
+                return (
+                  <article key={peer.id} className="peer-card">
+                    <div className="peer-head" onClick={() => setSelectedId(peer.id)} style={{ cursor: "pointer" }}>
+                      <Avatar user={peer} size="md" />
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <strong style={{ display: "block", fontSize: "15px" }}>{peer.name}</strong>
+                        <span style={{ fontSize: "12px", color: "var(--text-muted)", fontFamily: "var(--font-mono)" }}>
+                          {peer.email}
+                        </span>
+                      </div>
+                      <span className="pill pill-violet">
+                        {lang === "ge" ? `სემ ${sem}/3` : `Sem ${sem}/3`}
                       </span>
                     </div>
-                    <span className="pill pill-violet">
-                      {lang === "ge" ? `სემ ${peer.semester || 1}` : `Sem ${peer.semester || 1}`}
-                    </span>
-                  </div>
 
-                  <p style={{ fontSize: "12.5px", color: "var(--text-secondary)" }}>
-                    {getFacultyLabel(peer.faculty, lang)}
-                  </p>
-                  {peer.bio && <p style={{ fontSize: "13px" }}>{peer.bio}</p>}
+                    <p style={{ fontSize: "12.5px", color: "var(--text-secondary)" }}>
+                      {getFacultyLabel(peer.faculty, lang)}
+                    </p>
+                    {peer.bio && <p style={{ fontSize: "13px" }}>{peer.bio}</p>}
 
-                  {/* Mini Semester Bar */}
-                  <div className="mini-sem-bar" title={`Semester ${peer.semester || 1}/4`}>
-                    {[1, 2, 3, 4].map((s) => (
-                      <span key={s} className={s <= (peer.semester || 1) ? "filled" : ""} />
-                    ))}
-                  </div>
+                    <div className="mini-sem-bar" title={`Semester ${sem}/3`}>
+                      {[1, 2, 3].map((s) => (
+                        <span key={s} className={s <= sem ? "filled" : ""} />
+                      ))}
+                    </div>
 
-                  <div className="peer-stats-strip">
-                    <span>GPA <strong>{Number(peer.gpa || 0).toFixed(2)}</strong></span>
-                    <span>ECTS <strong>{peer.ects || 0}</strong></span>
-                    <span>🔥 <strong>{peer.kudos || 0}</strong></span>
-                  </div>
+                    <div className="peer-stats-strip">
+                      <span>{lang === "ge" ? "მიმდევარი" : "Followers"} <strong>{followerCount}</strong></span>
+                      <span>{lang === "ge" ? "გამოწერილი" : "Following"} <strong>{followingCount}</strong></span>
+                      <span>GPA <strong>{Number(peer.gpa || 0).toFixed(2)}</strong></span>
+                    </div>
 
-                  <div className="peer-actions">
-                    <button
-                      className={`btn ${isFollowing ? "btn-soft" : "btn-primary"}`}
-                      style={{ padding: "7px 12px", fontSize: "12px" }}
-                      onClick={() => handleFollow(peer.id)}
+                    <div className="peer-actions">
+                      <button
+                        className={`btn ${isFollowing ? "btn-soft" : "btn-primary"}`}
+                        style={{ padding: "7px 12px", fontSize: "12px" }}
+                        onClick={() => handleFollow(peer.id)}
+                      >
+                        {isFollowing ? <UserCheck size={14} /> : <UserPlus size={14} />}
+                        {isFollowing
+                          ? lang === "ge" ? "გამოწერილია" : "Following"
+                          : lang === "ge" ? "გამოწერა" : "Follow"}
+                      </button>
+
+                      <button
+                        className="btn btn-soft"
+                        style={{
+                          padding: "7px 11px",
+                          fontSize: "12px",
+                          borderColor: hasKudos ? "var(--sun)" : undefined,
+                          color: hasKudos ? "var(--sun)" : undefined,
+                        }}
+                        onClick={() => handleKudos(peer.id)}
+                        title={lang === "ge" ? "მხარდაჭერა" : "Send Study Kudos"}
+                      >
+                        <Flame size={14} /> {peer.kudos || 0}
+                      </button>
+
+                      <button
+                        className="btn btn-soft"
+                        style={{ padding: "7px 11px", fontSize: "12px" }}
+                        onClick={() => setCompareWithId(peer.id)}
+                        title={lang === "ge" ? "სტატისტიკის შედარება" : "Compare Stats"}
+                      >
+                        <ArrowLeftRight size={14} />
+                      </button>
+                    </div>
+                  </article>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* HIDDEN OWNER CONSOLE — NEVER VISIBLE TO REGULAR STUDENTS */}
+      {ownerAccess && subTab === "hidden_console" && (
+        <div className="profile-layout">
+          <div className="profile-hero-card">
+            <div className="card-head-row" style={{ flexWrap: "wrap" }}>
+              <div>
+                <h2 style={{ fontSize: "19px", fontWeight: 800 }}>
+                  <Shield size={17} style={{ verticalAlign: "middle", marginRight: 6, color: "var(--violet)" }} />
+                  Hidden Control Panel
+                </h2>
+                <p style={{ fontSize: "13px", color: "var(--text-secondary)" }}>
+                  Only visible to your account. Manage all profiles, edit stats/semesters, remove accounts, or export JSON.
+                </p>
+              </div>
+              <button className="btn btn-soft" onClick={handleOwnerExport}>
+                <Download size={15} /> Export JSON ({users.length})
+              </button>
+            </div>
+
+            {ownerEditTarget && (
+              <form className="edit-profile-box" onSubmit={handleOwnerSaveTarget}>
+                <strong>Editing: {ownerEditTarget.email}</strong>
+                <div className="edit-grid">
+                  <label className="auth-field">
+                    <span>Name</span>
+                    <input
+                      className="auth-select"
+                      value={ownerEditTarget.name}
+                      onChange={(e) => setOwnerEditTarget({ ...ownerEditTarget, name: e.target.value })}
+                    />
+                  </label>
+                  <label className="auth-field">
+                    <span>Kudos</span>
+                    <input
+                      className="auth-select"
+                      type="number"
+                      value={ownerEditTarget.kudos || 0}
+                      onChange={(e) => setOwnerEditTarget({ ...ownerEditTarget, kudos: e.target.value })}
+                    />
+                  </label>
+                  <label className="auth-field">
+                    <span>Faculty</span>
+                    <select
+                      className="auth-select"
+                      value={ownerEditTarget.faculty}
+                      onChange={(e) => setOwnerEditTarget({ ...ownerEditTarget, faculty: e.target.value })}
                     >
-                      {isFollowing ? <UserCheck size={14} /> : <UserPlus size={14} />}
-                      {isFollowing
-                        ? lang === "ge" ? "გამოწერილია" : "Following"
-                        : lang === "ge" ? "გამოწერა" : "Follow"}
-                    </button>
+                      {FACULTIES.map((f) => (
+                        <option key={f.id} value={f.id}>{f.en}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="auth-field">
+                    <span>Semester (1–3)</span>
+                    <select
+                      className="auth-select"
+                      value={clampSemester(ownerEditTarget.semester)}
+                      onChange={(e) => setOwnerEditTarget({ ...ownerEditTarget, semester: Number(e.target.value) })}
+                    >
+                      {[1, 2, 3].map((s) => (
+                        <option key={s} value={s}>Semester {s}</option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                <div className="btn-row">
+                  <button type="submit" className="btn btn-primary"><Check size={14} /> Save</button>
+                  <button type="button" className="btn btn-soft" onClick={() => setOwnerEditTarget(null)}>Cancel</button>
+                </div>
+              </form>
+            )}
 
+            <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+              {enrichedUsers.map((u) => (
+                <div key={u.id} className="owner-user-row">
+                  <div style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0 }}>
+                    <Avatar user={u} size="sm" />
+                    <div style={{ minWidth: 0 }}>
+                      <strong style={{ display: "block", fontSize: "13.5px" }}>{u.name}</strong>
+                      <span style={{ fontSize: "11.5px", color: "var(--text-muted)", fontFamily: "var(--font-mono)" }}>
+                        {u.email} · Sem {clampSemester(u.semester)}/3 · {getFollowers(enrichedUsers, u.id).length} followers
+                      </span>
+                    </div>
+                  </div>
+                  <div className="btn-row">
                     <button
                       className="btn btn-soft"
-                      style={{
-                        padding: "7px 11px",
-                        fontSize: "12px",
-                        borderColor: hasKudos ? "var(--sun)" : undefined,
-                        color: hasKudos ? "var(--sun)" : undefined,
-                      }}
-                      onClick={() => handleKudos(peer.id)}
-                      title={lang === "ge" ? "მხარდაჭერა" : "Send Study Kudos"}
+                      style={{ padding: "6px 10px", fontSize: "12px" }}
+                      onClick={() => setOwnerEditTarget(u)}
                     >
-                      <Flame size={14} /> {peer.kudos || 0}
+                      <Edit3 size={13} /> Edit
                     </button>
-
-                    <button
-                      className="btn btn-soft"
-                      style={{ padding: "7px 11px", fontSize: "12px" }}
-                      onClick={() => setCompareWithId(peer.id)}
-                      title={lang === "ge" ? "სტატისტიკის შედარება" : "Compare Stats"}
-                    >
-                      <ArrowLeftRight size={14} />
-                    </button>
+                    {u.id !== user.id && (
+                      <button
+                        className="btn btn-soft"
+                        style={{ padding: "6px 10px", fontSize: "12px", color: "var(--coral)" }}
+                        onClick={() => handleOwnerDelete(u.id)}
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    )}
                   </div>
-                </article>
-              );
-            })}
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       )}
