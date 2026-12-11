@@ -256,7 +256,6 @@ export default function Profiles({ user, myStats, lang, onUserChange, onLogout }
             {lang === "ge" ? `სტუდენტები (${peers.length})` : `Students (${peers.length})`}
           </button>
 
-          {/* Completely hidden from regular students */}
           {ownerAccess && (
             <button
               className={`btn ${subTab === "hidden_console" ? "btn-primary" : "btn-soft"}`}
@@ -356,12 +355,12 @@ export default function Profiles({ user, myStats, lang, onUserChange, onLogout }
                 className="p-stat p-stat-btn"
                 onClick={() =>
                   setFollowModal({
-                    title: lang === "ge" ? "მიმდევრები" : "Followers",
+                    title: "Followers",
                     list: myFollowers,
                   })
                 }
               >
-                <span className="stat-label">{lang === "ge" ? "მიმდევრები" : "Followers"}</span>
+                <span className="stat-label">Followers</span>
                 <strong className="big-num">{myFollowers.length}</strong>
               </button>
 
@@ -370,12 +369,12 @@ export default function Profiles({ user, myStats, lang, onUserChange, onLogout }
                 className="p-stat p-stat-btn"
                 onClick={() =>
                   setFollowModal({
-                    title: lang === "ge" ? "გამოწერილები" : "Following",
+                    title: "Following",
                     list: myFollowing,
                   })
                 }
               >
-                <span className="stat-label">{lang === "ge" ? "გამოწერილი" : "Following"}</span>
+                <span className="stat-label">Following</span>
                 <strong className="big-num">{myFollowing.length}</strong>
               </button>
 
@@ -541,14 +540,14 @@ export default function Profiles({ user, myStats, lang, onUserChange, onLogout }
                   <div className="compare-row"><span>GPA</span><strong>{Number(me.gpa || 0).toFixed(2)}</strong></div>
                   <div className="compare-row"><span>ECTS</span><strong>{me.ects || 0} / 240</strong></div>
                   <div className="compare-row"><span>{lang === "ge" ? "სემესტრი" : "Semester"}</span><strong>{clampSemester(me.semester)} / {MAX_SEMESTERS}</strong></div>
-                  <div className="compare-row"><span>{lang === "ge" ? "მიმდევრები" : "Followers"}</span><strong>{myFollowers.length}</strong></div>
+                  <div className="compare-row"><span>Followers</span><strong>{myFollowers.length}</strong></div>
                 </div>
                 <div>
                   <span className="pill pill-sky">{comparePeer.name}</span>
                   <div className="compare-row"><span>GPA</span><strong>{Number(comparePeer.gpa || 0).toFixed(2)}</strong></div>
                   <div className="compare-row"><span>ECTS</span><strong>{comparePeer.ects || 0} / 240</strong></div>
                   <div className="compare-row"><span>{lang === "ge" ? "სემესტრი" : "Semester"}</span><strong>{clampSemester(comparePeer.semester)} / {MAX_SEMESTERS}</strong></div>
-                  <div className="compare-row"><span>{lang === "ge" ? "მიმდევრები" : "Followers"}</span><strong>{getFollowers(enrichedUsers, comparePeer.id).length}</strong></div>
+                  <div className="compare-row"><span>Followers</span><strong>{getFollowers(enrichedUsers, comparePeer.id).length}</strong></div>
                 </div>
               </div>
             </div>
@@ -587,17 +586,17 @@ export default function Profiles({ user, myStats, lang, onUserChange, onLogout }
                   <button
                     type="button"
                     className="p-stat p-stat-btn"
-                    onClick={() => setFollowModal({ title: `${selectedPeer.name} · ${lang === "ge" ? "მიმდევრები" : "Followers"}`, list: peerFollowers })}
+                    onClick={() => setFollowModal({ title: `${selectedPeer.name} · Followers`, list: peerFollowers })}
                   >
-                    <span className="stat-label">{lang === "ge" ? "მიმდევრები" : "Followers"}</span>
+                    <span className="stat-label">Followers</span>
                     <strong className="big-num">{peerFollowers.length}</strong>
                   </button>
                   <button
                     type="button"
                     className="p-stat p-stat-btn"
-                    onClick={() => setFollowModal({ title: `${selectedPeer.name} · ${lang === "ge" ? "გამოწერილი" : "Following"}`, list: peerFollowing })}
+                    onClick={() => setFollowModal({ title: `${selectedPeer.name} · Following`, list: peerFollowing })}
                   >
-                    <span className="stat-label">{lang === "ge" ? "გამოწერილი" : "Following"}</span>
+                    <span className="stat-label">Following</span>
                     <strong className="big-num">{peerFollowing.length}</strong>
                   </button>
                   <div className="p-stat">
@@ -654,8 +653,8 @@ export default function Profiles({ user, myStats, lang, onUserChange, onLogout }
                     </div>
 
                     <div className="peer-stats-strip">
-                      <span>{lang === "ge" ? "მიმდევარი" : "Followers"} <strong>{followerCount}</strong></span>
-                      <span>{lang === "ge" ? "გამოწერილი" : "Following"} <strong>{followingCount}</strong></span>
+                      <span>Followers <strong>{followerCount}</strong></span>
+                      <span>Following <strong>{followingCount}</strong></span>
                       <span>GPA <strong>{Number(peer.gpa || 0).toFixed(2)}</strong></span>
                     </div>
 

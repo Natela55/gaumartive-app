@@ -192,17 +192,18 @@ export default function App() {
 
       <aside className="sidebar">
         <div
-          className="brand"
+          className="brand brand-centered"
           onClick={() => setRoute("dashboard")}
-          style={{ flexDirection: "column", alignItems: "flex-start", gap: "8px" }}
         >
           <img
             src="/gau-christmas.png"
-            alt="GAU"
-            className={`gau-logo-img ${theme === "dark" ? "gau-logo-pill" : ""}`}
-            style={{ height: "46px" }}
+            alt="GAUMARTIVE"
+            className="brand-center-logo"
+            onError={(e) => {
+              e.currentTarget.style.display = "none";
+            }}
           />
-          <div>
+          <div className="brand-center-text">
             <span className="brand-name">GAUMARTIVE</span>
             <span className="brand-sub">GAU Student OS ❄️</span>
           </div>

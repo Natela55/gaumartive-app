@@ -108,22 +108,30 @@ export default function AuthFlow({ user, lang, setLang, onAuthComplete }) {
 
         {!needsOnboarding ? (
           <>
-            <div className="auth-tabs">
-              <button
-                type="button"
-                className={`auth-tab ${mode === "register" ? "active" : ""}`}
-                onClick={() => { setMode("register"); setError(""); }}
-              >
-                {lang === "ge" ? "რეგისტრაცია" : "Create Account"}
-              </button>
-              <button
-                type="button"
-                className={`auth-tab ${mode === "login" ? "active" : ""}`}
-                onClick={() => { setMode("login"); setError(""); }}
-              >
-                {lang === "ge" ? "შესვლა" : "Sign In"}
-              </button>
-            </div>
+            <div className="auth-header-stack">
+          <div className="auth-lang-corner">
+            <button
+              type="button"
+              className="lang-btn"
+              onClick={() => setLang((l) => (l === "ge" ? "en" : "ge"))}
+            >
+              {lang === "ge" ? "🇬🇪 GE → EN" : "🇬🇧 EN → GE"}
+            </button>
+          </div>
+
+          <div className="auth-logo-center">
+            <img
+              src="/gau-christmas.png"
+              alt="GAU"
+              className="auth-top-logo"
+              onError={(e) => {
+                e.currentTarget.style.display = "none";
+              }}
+            />
+            <strong className="auth-brand-title">GAUMARTIVE</strong>
+            <span className="auth-brand-sub">GAU Student OS ❄️</span>
+          </div>
+        </div>
 
             <div className="gau-red-notice">
               <ShieldAlert size={18} style={{ flexShrink: 0, marginTop: "2px" }} />
