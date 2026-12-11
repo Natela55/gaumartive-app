@@ -6,6 +6,7 @@ import {
   Send,
   BookOpen,
   Swords,
+  Layers,
   CheckCircle2,
   XCircle,
   Loader2,
@@ -14,13 +15,15 @@ import {
   Check,
   Printer,
   Trash2,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import "katex/dist/katex.min.css";
 
-const API_BASE = (import.meta.env.VITE_API_URL || "http://127.0.0.1:8000").replace(/\/+$/, "");
+const API_BASE = (import.meta.env.VITE_API_URL || "[http://127.0.0.1:8000](http://127.0.0.1:8000)").replace(/\/+$/, "");
 const STORAGE_KEY = "gaumartive_ai_hub_v1";
 
 function loadSession() {
@@ -46,7 +49,7 @@ export default function AIHub({ lang }) {
   const [doc, setDoc] = useState(saved?.doc || null);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState(saved?.tab || "ask"); // ask | cheatsheet | quiz
+  const [tab, setTab] = useState(saved?.tab || "ask"); // ask | cheatsheet | flashcards | quiz
 
   // Ask Tutor state
   const [question, setQuestion] = useState("");
@@ -59,6 +62,14 @@ export default function AIHub({ lang }) {
   const [loadingSheet, setLoadingSheet] = useState(false);
   const [copied, setCopied] = useState(false);
   const sheetRef = useRef(null);
+
+  // Flashcards state
+  const [cards, setCards] = useState(saved?.cards || []);
+  const [cardStatus, setCardStatus] = useState(saved?.cardStatus || {}); // { [index]: "known" | "review" }
+  const [cardPos, setCardPos] = useState(0);
+  const [flipped, setFlipped] = useState(false);
+  const [reviewOnly, setReviewOnly] = useState(false);
+  const [loadingCards, setLoadingCards] = useState(false);
 
   // Exam Boss Fight (Quiz) state
   const [quiz, setQuiz] = useState(saved?.quiz || []);
@@ -73,13 +84,13 @@ export default function AIHub({ lang }) {
       } else {
         localStorage.setItem(
           STORAGE_KEY,
-          JSON.stringify({ doc, tab, messages, cheatsheet, quiz, answers })
+          JSON.stringify({ doc, tab, messages, cheatsheet, cards, cardStatus, quiz, answers })
         );
       }
     } catch {
       // Ignore storage quota errors
     }
-  }, [doc, tab, messages, cheatsheet, quiz, answers]);
+  }, [doc, tab, messages, cheatsheet, cards, cardStatus, quiz, answers]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -95,6 +106,11 @@ export default function AIHub({ lang }) {
       return lang === "ge"
         ? "სესიის ვადა ამოიწურა (სერვერი გადაიტვირთა). ატვირთე PDF თავიდან."
         : "Lecture session expired on the server. Please re-upload the PDF.";
+    }
+    if (res.status === 503) {
+      return lang === "ge"
+        ? "AI სერვერი დროებით გადატვირთულია — სცადე რამდენიმე წამში."
+        : "AI servers are temporarily busy — please try again in a few seconds.";
     }
     try {
       const data = await res.json();
@@ -117,6 +133,11 @@ export default function AIHub({ lang }) {
     setDoc(null);
     setMessages([]);
     setCheatsheet("");
+    setCards([]);
+    setCardStatus({});
+    setCardPos(0);
+    setFlipped(false);
+    setReviewOnly(false);
     setQuiz([]);
     setAnswers({});
     setTab("ask");
@@ -140,13 +161,18 @@ export default function AIHub({ lang }) {
       setDoc(data);
       setMessages([]);
       setCheatsheet("");
+      setCards([]);
+      setCardStatus({});
+      setCardPos(0);
+      setFlipped(false);
+      setReviewOnly(false);
       setQuiz([]);
       setAnswers({});
     } catch (err) {
       setError(formatCatchError(err));
     } finally {
       setUploading(false);
-      e.target.value = ""; // Allows re-uploading the same PDF if needed
+      e.target.value = "";
     }
   };
 
@@ -235,6 +261,31 @@ export default function AIHub({ lang }) {
     setTimeout(() => win.print(), 300);
   };
 
+  const handleFlashcards = async () => {
+    if (!doc || loadingCards) return;
+    setLoadingCards(true);
+    setError("");
+
+    try {
+      const res = await fetch(`${API_BASE}/flashcards`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ doc_id: doc.doc_id, lang }),
+      });
+      if (!res.ok) throw new Error(await parseError(res, "Failed to generate flashcards"));
+      const data = await res.json();
+      setCards(data.cards || []);
+      setCardStatus({});
+      setCardPos(0);
+      setFlipped(false);
+      setReviewOnly(false);
+    } catch (err) {
+      setError(formatCatchError(err));
+    } finally {
+      setLoadingCards(false);
+    }
+  };
+
   const handleQuiz = async () => {
     if (!doc || loadingQuiz) return;
     setLoadingQuiz(true);
@@ -257,6 +308,31 @@ export default function AIHub({ lang }) {
     }
   };
 
+  // Flashcard deck calculations
+  const visibleIndices = cards
+    .map((_, i) => i)
+    .filter((i) => !reviewOnly || cardStatus[i] !== "known");
+  const safePos = visibleIndices.length > 0 ? Math.min(cardPos, visibleIndices.length - 1) : 0;
+  const activeCardIdx = visibleIndices[safePos];
+  const activeCard = activeCardIdx !== undefined ? cards[activeCardIdx] : null;
+  const knownCount = cards.filter((_, i) => cardStatus[i] === "known").length;
+  const reviewCount = cards.filter((_, i) => cardStatus[i] === "review").length;
+
+  const markCard = (status) => {
+    if (activeCardIdx === undefined) return;
+    setCardStatus((prev) => ({ ...prev, [activeCardIdx]: status }));
+    setFlipped(false);
+    if (!reviewOnly || status === "review") {
+      setCardPos((prev) => (prev + 1 < visibleIndices.length ? prev + 1 : 0));
+    }
+  };
+
+  const stepCard = (delta) => {
+    if (visibleIndices.length === 0) return;
+    setFlipped(false);
+    setCardPos((prev) => (prev + delta + visibleIndices.length) % visibleIndices.length);
+  };
+
   const score = quiz.reduce((s, q, i) => s + (answers[i] === q.answerIndex ? 1 : 0), 0);
 
   return (
@@ -269,8 +345,8 @@ export default function AIHub({ lang }) {
           <h1>{lang === "ge" ? "AI სასწავლო ჰაბი" : "AI Study Hub"}</h1>
           <p>
             {lang === "ge"
-              ? "ატვირთე ლექციის PDF, დაუსვი კითხვები, შექმენი შპარგალკა ან გაიარე Boss Fight ტესტი."
-              : "Upload any lecture PDF for grounded Q&A, exam cheat sheets, and Boss Fight mock tests."}
+              ? "ატვირთე ლექციის PDF, დაუსვი კითხვები, შექმენი შპარგალკა, ფლეშქარდები ან Boss Fight ტესტი."
+              : "Upload any lecture PDF for grounded Q&A, exam cheat sheets, flashcards, and Boss Fight mock tests."}
           </p>
         </div>
 
@@ -317,6 +393,9 @@ export default function AIHub({ lang }) {
               </button>
               <button className={`ai-tab ${tab === "cheatsheet" ? "active" : ""}`} onClick={() => setTab("cheatsheet")}>
                 <BookOpen size={15} /> {lang === "ge" ? "შპარგალკა" : "Cheat Sheet"}
+              </button>
+              <button className={`ai-tab ${tab === "flashcards" ? "active" : ""}`} onClick={() => setTab("flashcards")}>
+                <Layers size={15} /> {lang === "ge" ? "ფლეშქარდები" : "Flashcards"}
               </button>
               <button className={`ai-tab ${tab === "quiz" ? "active" : ""}`} onClick={() => setTab("quiz")}>
                 <Swords size={15} /> {lang === "ge" ? "Boss Fight" : "Boss Fight"}
@@ -409,7 +488,136 @@ export default function AIHub({ lang }) {
             </div>
           )}
 
-          {/* TAB 3: EXAM BOSS FIGHT */}
+          {/* TAB 3: FLASHCARDS */}
+          {tab === "flashcards" && (
+            <div className="ai-panel">
+              <div className="ai-panel-head">
+                <div>
+                  <h3>{lang === "ge" ? "ფლეშქარდები (სწრაფი გამეორება)" : "Active Recall Flashcards"}</h3>
+                  <p>
+                    {cards.length > 0
+                      ? lang === "ge"
+                        ? `ვიცი: ${knownCount}/${cards.length} · გასამეორებელი: ${reviewCount}`
+                        : `Known: ${knownCount}/${cards.length} · Review again: ${reviewCount}`
+                      : lang === "ge"
+                      ? "დააჭირე ბარათს პასუხის სანახავად და მონიშნე რა იცი."
+                      : "Tap a card to flip it and track which concepts need review."}
+                  </p>
+                </div>
+                <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                  {cards.length > 0 && (
+                    <button
+                      className="btn"
+                      onClick={() => {
+                        setReviewOnly((v) => !v);
+                        setCardPos(0);
+                        setFlipped(false);
+                      }}
+                    >
+                      {reviewOnly
+                        ? lang === "ge" ? "ყველა ბარათი" : "Show All"
+                        : lang === "ge" ? "მხოლოდ გასამეორებელი" : "Unmastered Only"}
+                    </button>
+                  )}
+                  <button className="btn btn-primary" onClick={handleFlashcards} disabled={loadingCards}>
+                    {loadingCards ? <Loader2 size={15} className="spin" /> : <Layers size={15} />}
+                    {loadingCards
+                      ? lang === "ge" ? "იქმნება..." : "Generating..."
+                      : cards.length > 0
+                      ? lang === "ge" ? "ახალი დასტა" : "New Deck"
+                      : lang === "ge" ? "შექმნა" : "Generate Cards"}
+                  </button>
+                </div>
+              </div>
+
+              {cards.length > 0 && (
+                <div style={{ display: "flex", flexDirection: "column", gap: "14px", marginTop: "8px" }}>
+                  {activeCard ? (
+                    <>
+                      <div
+                        onClick={() => setFlipped((f) => !f)}
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && setFlipped((f) => !f)}
+                        style={{
+                          minHeight: "210px",
+                          padding: "28px 24px",
+                          borderRadius: "16px",
+                          cursor: "pointer",
+                          display: "flex",
+                          flexDirection: "column",
+                          justifyContent: "space-between",
+                          background: flipped ? "var(--violet-soft)" : "rgba(255, 255, 255, 0.03)",
+                          border: flipped ? "1px solid var(--violet)" : "1px solid rgba(255, 255, 255, 0.1)",
+                          transition: "all 0.2s ease",
+                          userSelect: "none",
+                        }}
+                      >
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "12px", opacity: 0.75 }}>
+                          <span className="pill pill-violet">
+                            {flipped
+                              ? lang === "ge" ? "პასუხი" : "ANSWER"
+                              : lang === "ge" ? "კითხვა / ტერმინი" : "TERM / QUESTION"}
+                          </span>
+                          <span>
+                            {safePos + 1} / {visibleIndices.length}
+                          </span>
+                        </div>
+
+                        <div style={{ margin: "20px 0", fontSize: "1.05rem" }}>
+                          <MathText>{flipped ? activeCard.back : activeCard.front}</MathText>
+                        </div>
+
+                        <div style={{ fontSize: "12px", opacity: 0.6, textAlign: "center" }}>
+                          {lang === "ge" ? "დააჭირე ბარათს გადასაბრუნებლად" : "Tap card to flip"}
+                        </div>
+                      </div>
+
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+                        <button className="btn" onClick={() => stepCard(-1)}>
+                          <ChevronLeft size={16} /> {lang === "ge" ? "წინა" : "Prev"}
+                        </button>
+
+                        <div style={{ display: "flex", gap: "8px" }}>
+                          <button className="btn" onClick={() => markCard("review")}>
+                            <XCircle size={15} /> {lang === "ge" ? "გამეორება" : "Review Again"}
+                          </button>
+                          <button className="btn btn-primary" onClick={() => markCard("known")}>
+                            <CheckCircle2 size={15} /> {lang === "ge" ? "ვიცი" : "Know It"}
+                          </button>
+                        </div>
+
+                        <button className="btn" onClick={() => stepCard(1)}>
+                          {lang === "ge" ? "შემდეგი" : "Next"} <ChevronRight size={16} />
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="ai-empty" style={{ padding: "32px 16px" }}>
+                      <p style={{ marginBottom: "12px" }}>
+                        {lang === "ge"
+                          ? "ყველა ბარათი იცი! შეგიძლია თავიდან დაიწყო ან ახალი დასტა შექმნა."
+                          : "You mastered every card in this deck!"}
+                      </p>
+                      <button
+                        className="btn btn-primary"
+                        onClick={() => {
+                          setCardStatus({});
+                          setReviewOnly(false);
+                          setCardPos(0);
+                          setFlipped(false);
+                        }}
+                      >
+                        <RotateCcw size={15} /> {lang === "ge" ? "პროგრესის განულება" : "Reset Progress"}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* TAB 4: EXAM BOSS FIGHT */}
           {tab === "quiz" && (
             <div className="ai-panel">
               <div className="ai-panel-head">
