@@ -3,6 +3,7 @@ import { LayoutGrid, Calendar, Calculator, GitBranch, Sparkles, ArrowRight, Aler
 import Schedule from "./modules/Schedule";
 import GradeSim from "./modules/GradeSim";
 import SkillTree from "./modules/SkillTree";
+import AIHub from "./modules/AIHub";
 
 const ECTS_MAP = {
   py1: 6, calc1: 6, web1: 5, arch: 5,
@@ -12,7 +13,6 @@ const ECTS_MAP = {
 };
 
 function getDashboardStats() {
-  // 1. Schedule stats
   let classes = [];
   try {
     const saved = localStorage.getItem("gaumartive_schedule_v1");
@@ -36,7 +36,6 @@ function getDashboardStats() {
     });
   });
 
-  // 2. Grade Sim stats
   let courses = [];
   try {
     const saved = localStorage.getItem("gaumartive_courses_react_v1");
@@ -58,7 +57,6 @@ function getDashboardStats() {
     return t >= 41 && t <= 50;
   }).length;
 
-  // 3. Skill Tree stats
   let completed = ["py1", "web1"];
   try {
     const saved = localStorage.getItem("gaumartive_tree_react_v1");
@@ -79,14 +77,13 @@ export default function App() {
     { id: "schedule", icon: Calendar, en: "Schedule", ge: "განრიგი", pill: "Live", cls: "pill-coral" },
     { id: "grade-sim", icon: Calculator, en: "Grades", ge: "ქულები", pill: "Live", cls: "pill-mint" },
     { id: "skill-tree", icon: GitBranch, en: "ECTS Tree", ge: "ECTS ხე", pill: "Live", cls: "pill-sky" },
-    { id: "ai-hub", icon: Sparkles, en: "AI Hub", ge: "AI ჰაბი", pill: "Soon", cls: "pill-violet" },
+    { id: "ai-hub", icon: Sparkles, en: "AI Hub", ge: "AI ჰაბი", pill: "Live", cls: "pill-violet" },
   ];
 
   const stats = route === "dashboard" ? getDashboardStats() : null;
 
   return (
     <div className="app-shell">
-      {/* Desktop Sidebar */}
       <aside className="sidebar">
         <div className="brand" onClick={() => setRoute("dashboard")}>
           <div className="brand-mark">G</div>
@@ -113,7 +110,6 @@ export default function App() {
         })}
       </aside>
 
-      {/* Main Content */}
       <div className="main-wrap">
         <header className="topbar">
           <strong style={{ fontSize: 14 }}>
@@ -128,6 +124,7 @@ export default function App() {
           {route === "schedule" && <Schedule lang={lang} />}
           {route === "grade-sim" && <GradeSim lang={lang} />}
           {route === "skill-tree" && <SkillTree lang={lang} />}
+          {route === "ai-hub" && <AIHub lang={lang} />}
 
           {route === "dashboard" && stats && (
             <div className="view-enter">
@@ -196,36 +193,23 @@ export default function App() {
                 </article>
 
                 <article className="card span-2" onClick={() => setRoute("ai-hub")}>
-                  <span className="pill pill-violet" style={{ alignSelf: "flex-start" }}>Next Phase</span>
+                  <span className="pill pill-violet" style={{ alignSelf: "flex-start" }}>Live</span>
                   <h2>{lang === "ge" ? "AI სასწავლო ჰაბი" : "AI Study Hub"}</h2>
                   <p>
                     {lang === "ge"
                       ? "ატვირთე ლექციის PDF-ები, მიიღე ფორმულების ფურცლები და Exam Boss Fight ტესტები."
                       : "Upload lecture PDFs for formula sheets and timed Exam Boss Fight mock tests."}
                   </p>
+                  <strong className="card-cta">
+                    {lang === "ge" ? "ჰაბის გახსნა" : "Open AI Hub"} <ArrowRight size={15} />
+                  </strong>
                 </article>
-              </div>
-            </div>
-          )}
-
-          {route === "ai-hub" && (
-            <div className="view-enter">
-              <div className="hero">
-                <div>
-                  <span className="hero-tag" style={{ background: "var(--violet-soft)", color: "var(--violet)" }}>NEXT PHASE</span>
-                  <h1>{lang === "ge" ? "AI სასწავლო ჰაბი" : "AI Study Hub"}</h1>
-                  <p>{lang === "ge" ? "მზად არის FastAPI + RAG ბექენდის მისაბმელად." : "Ready to connect to a Python FastAPI + RAG backend next."}</p>
-                </div>
-                <button className="btn btn-soft" onClick={() => setRoute("dashboard")}>
-                  {lang === "ge" ? "მთავარზე დაბრუნება" : "Back to Dashboard"}
-                </button>
               </div>
             </div>
           )}
         </main>
       </div>
 
-      {/* Mobile Bottom Dock */}
       <nav className="mobile-nav" aria-label="Mobile Navigation">
         {navItems.map((item) => {
           const Icon = item.icon;
