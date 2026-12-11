@@ -176,6 +176,19 @@ export default function AIHub({ lang }) {
     }
   };
 
+  const readStream = async (res, onChunk) => {
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder("utf-8");
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      const text = decoder.decode(value, { stream: true });
+      if (text) onChunk(text);
+    }
+    const tail = decoder.decode();
+    if (tail) onChunk(tail);
+  };
+
   const handleAsk = async (e) => {
     e.preventDefault();
     if (!doc || !question.trim() || asking) return;
@@ -187,14 +200,29 @@ export default function AIHub({ lang }) {
     setError("");
 
     try {
-      const res = await fetch(`${API_BASE}/ask`, {
+      const res = await fetch(`${API_BASE}/ask/stream`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ doc_id: doc.doc_id, question: q, lang, history: prevMessages }),
       });
       if (!res.ok) throw new Error(await parseError(res, "Failed to get answer"));
-      const data = await res.json();
-      setMessages((prev) => [...prev, { role: "ai", text: data.answer }]);
+
+      let started = false;
+      await readStream(res, (chunk) => {
+        if (!started) {
+          started = true;
+          setMessages((prev) => [...prev, { role: "ai", text: chunk }]);
+        } else {
+          setMessages((prev) => {
+            const copy = [...prev];
+            copy[copy.length - 1] = {
+              ...copy[copy.length - 1],
+              text: copy[copy.length - 1].text + chunk,
+            };
+            return copy;
+          });
+        }
+      });
     } catch (err) {
       setError(formatCatchError(err));
     } finally {
@@ -205,17 +233,20 @@ export default function AIHub({ lang }) {
   const handleCheatSheet = async () => {
     if (!doc || loadingSheet) return;
     setLoadingSheet(true);
+    setCheatsheet("");
     setError("");
 
     try {
-      const res = await fetch(`${API_BASE}/cheatsheet`, {
+      const res = await fetch(`${API_BASE}/cheatsheet/stream`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ doc_id: doc.doc_id, lang }),
       });
       if (!res.ok) throw new Error(await parseError(res, "Failed to generate cheat sheet"));
-      const data = await res.json();
-      setCheatsheet(data.cheatsheet);
+
+      await readStream(res, (chunk) => {
+        setCheatsheet((prev) => prev + chunk);
+      });
     } catch (err) {
       setError(formatCatchError(err));
     } finally {
