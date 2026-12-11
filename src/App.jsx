@@ -16,39 +16,62 @@ import {
 } from "lucide-react";
 import Schedule from "./modules/Schedule";
 import GradeSim from "./modules/GradeSim";
-import SkillTree from "./modules/SkillTree";
+import SkillTree, { ECTS_MAP } from "./modules/SkillTree";
 import AIHub from "./modules/AIHub";
 import Profiles from "./modules/Profiles";
 import AuthFlow from "./modules/AuthFlow";
 import ChristmasDecor from "./components/ChristmasDecor";
-import { getCurrentUser, logoutUser, getFacultyLabel } from "./utils/authStore";
+import {
+  getCurrentUser,
+  logoutUser,
+  getFacultyLabel,
+  syncUserAcademicStats,
+} from "./utils/authStore";
 
-const ECTS_MAP = {
-  py1: 6, calc1: 6, web1: 5, arch: 5,
-  oop: 6, calc2: 6, net: 5, os: 5,
-  dsa: 6, linalg: 6, js: 5, db: 5,
-  ml: 6, ai: 6, fullstack: 6, sec: 5,
-};
+const ROUTE_KEY = "gaumartive_route_v1";
+const VALID_ROUTES = ["dashboard", "schedule", "grade-sim", "skill-tree", "ai-hub", "profiles"];
+
+const [route, setRoute] = useState(() => {
+  try {
+    const saved = localStorage.getItem(ROUTE_KEY);
+    return saved && VALID_ROUTES.includes(saved) ? saved : "dashboard";
+  } catch {
+    return "dashboard";
+  }
+});
+
+useEffect(() => {
+  try {
+    localStorage.setItem(ROUTE_KEY, route);
+  } catch {}
+}, [route]);
 
 function getDashboardStats() {
   let classes = [];
   try {
     const saved = localStorage.getItem("gaumartive_schedule_v1");
-    classes = saved ? JSON.parse(saved) : [
-      { id: "1", day: "mon", start: "11:00", end: "13:00" },
-      { id: "2", day: "mon", start: "13:00", end: "15:00" },
-      { id: "3", day: "mon", start: "14:00", end: "16:00" },
-      { id: "4", day: "thu", start: "10:00", end: "12:00" },
-      { id: "5", day: "thu", start: "12:00", end: "14:00" },
-    ];
-  } catch { classes = []; }
+    classes = saved ? JSON.parse(saved) : [];
+  } catch {
+    classes = [];
+  }
 
-  const toMin = (t) => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
+  const toMin = (t) => {
+    if (!t || !t.includes(":")) return 0;
+    const [h, m] = t.split(":").map(Number);
+    return h * 60 + m;
+  };
   let clashes = 0;
   ["mon", "tue", "wed", "thu", "fri"].forEach((day) => {
     const items = classes.filter((c) => c.day === day);
     items.forEach((a) => {
-      if (items.some((b) => b.id !== a.id && toMin(a.start) < toMin(b.end) && toMin(b.start) < toMin(a.end))) {
+      if (
+        items.some(
+          (b) =>
+            b.id !== a.id &&
+            toMin(a.start) < toMin(b.end) &&
+            toMin(b.start) < toMin(a.end)
+        )
+      ) {
         clashes++;
       }
     });
@@ -57,29 +80,34 @@ function getDashboardStats() {
   let courses = [];
   try {
     const saved = localStorage.getItem("gaumartive_courses_react_v1");
-    courses = saved ? JSON.parse(saved) : [
-      { credits: 6, preFinal: 48, finalScore: 34 },
-      { credits: 6, preFinal: 36, finalScore: 24 },
-      { credits: 5, preFinal: 52, finalScore: 36 },
-      { credits: 5, preFinal: 30, finalScore: 18 },
-    ];
-  } catch { courses = []; }
+    courses = saved ? JSON.parse(saved) : [];
+  } catch {
+    courses = [];
+  }
 
   const toGpa = (t) => (t >= 91 ? 4 : t >= 81 ? 3 : t >= 71 ? 2 : t >= 61 ? 1 : t >= 51 ? 0.5 : 0);
-  const totalCredits = courses.reduce((s, c) => s + Number(c.credits), 0);
+  const totalCredits = courses.reduce((s, c) => s + Number(c.credits || 0), 0);
   const gpa = totalCredits
-    ? courses.reduce((s, c) => s + toGpa(c.preFinal + c.finalScore) * c.credits, 0) / totalCredits
+    ? courses.reduce(
+        (s, c) => s + toGpa(Number(c.preFinal || 0) + Number(c.finalScore || 0)) * Number(c.credits || 0),
+        0
+      ) / totalCredits
     : 0;
   const fxCount = courses.filter((c) => {
-    const t = c.preFinal + c.finalScore;
+    const t = Number(c.preFinal || 0) + Number(c.finalScore || 0);
     return t >= 41 && t <= 50;
   }).length;
 
-  let completed = ["py1", "web1"];
+  let completed = [];
   try {
     const saved = localStorage.getItem("gaumartive_tree_react_v1");
-    if (saved) completed = JSON.parse(saved);
-  } catch { /* keep default */ }
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      completed = Array.isArray(parsed) ? parsed.filter((id) => Boolean(ECTS_MAP[id])) : [];
+    }
+  } catch {
+    completed = [];
+  }
 
   const ects = completed.reduce((s, id) => s + (ECTS_MAP[id] || 0), 0);
 
@@ -88,7 +116,7 @@ function getDashboardStats() {
 
 function getChristmasCountdown() {
   const now = new Date();
-  let target = new Date(now.getFullYear(), 11, 25, 0, 0, 0); // Dec 25
+  let target = new Date(now.getFullYear(), 11, 25, 0, 0, 0);
   if (now >= target) {
     target = new Date(now.getFullYear() + 1, 11, 25, 0, 0, 0);
   }
@@ -103,7 +131,14 @@ function getChristmasCountdown() {
 
 export default function App() {
   const [user, setUser] = useState(() => getCurrentUser());
-  const [route, setRoute] = useState("dashboard");
+  const [route, setRoute] = useState(() => {
+    try {
+      const saved = localStorage.getItem(ROUTE_KEY);
+      return saved && VALID_ROUTES.includes(saved) ? saved : "dashboard";
+    } catch {
+      return "dashboard";
+    }
+  });
   const [lang, setLang] = useState("ge");
   const [theme, setTheme] = useState(() => {
     try {
@@ -112,18 +147,26 @@ export default function App() {
       return "dark";
     }
   });
-  const [logoFailed, setLogoFailed] = useState(false);
   const [xmas, setXmas] = useState(getChristmasCountdown);
 
-  // Quick 25-min Focus Pomodoro state
   const [secondsLeft, setSecondsLeft] = useState(25 * 60);
   const [timerRunning, setTimerRunning] = useState(false);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(ROUTE_KEY, route);
+    } catch {
+      // ignore
+    }
+  }, [route]);
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
     try {
       localStorage.setItem("gaumartive_theme", theme);
-    } catch { /* ignore */ }
+    } catch {
+      // ignore
+    }
   }, [theme]);
 
   useEffect(() => {
@@ -145,13 +188,25 @@ export default function App() {
     return () => clearInterval(id);
   }, [timerRunning]);
 
+  const stats = getDashboardStats();
+
+  useEffect(() => {
+    if (user?.id) {
+      syncUserAcademicStats(user.id, stats);
+    }
+  }, [user?.id, stats.classCount, stats.gpa, stats.ects]);
+
   const handleLogout = () => {
     logoutUser();
     setUser(null);
     setRoute("dashboard");
+    try {
+      localStorage.removeItem(ROUTE_KEY);
+    } catch {
+      // ignore
+    }
   };
 
-  // Show Login / Register / Onboarding until complete
   if (!user || !user.onboarded) {
     return (
       <>
@@ -176,7 +231,6 @@ export default function App() {
     { id: "profiles", icon: Users, en: "Profiles", ge: "პროფილები", pill: "New", cls: "pill-mint" },
   ];
 
-  const stats = getDashboardStats();
   const mins = String(Math.floor(secondsLeft / 60)).padStart(2, "0");
   const secs = String(secondsLeft % 60).padStart(2, "0");
   const initials = (user.name || "G")
@@ -191,18 +245,7 @@ export default function App() {
       <ChristmasDecor theme={theme} lang={lang} />
 
       <aside className="sidebar">
-        <div
-          className="brand brand-centered"
-          onClick={() => setRoute("dashboard")}
-        >
-          <img
-            src="/gau-christmas.png"
-            alt="GAUMARTIVE"
-            className="brand-center-logo"
-            onError={(e) => {
-              e.currentTarget.style.display = "none";
-            }}
-          />
+        <div className="brand brand-centered" onClick={() => setRoute("dashboard")}>
           <div className="brand-center-text">
             <span className="brand-name">GAUMARTIVE</span>
             <span className="brand-sub">GAU Student OS ❄️</span>
@@ -225,17 +268,24 @@ export default function App() {
           );
         })}
 
-        {/* Sidebar Mini Profile Card */}
         <button className="sidebar-user" onClick={() => setRoute("profiles")}>
           <div className="avatar-sm" style={{ background: user.avatarColor || "var(--violet)" }}>
-            {initials}
+            {user.photo ? <img src={user.photo} alt={user.name} className="avatar-img" /> : initials}
           </div>
           <div style={{ minWidth: 0, textAlign: "left", flex: 1 }}>
-            <strong style={{ display: "block", fontSize: "13px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            <strong
+              style={{
+                display: "block",
+                fontSize: "13px",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
+              }}
+            >
               {user.name}
             </strong>
             <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>
-              {lang === "ge" ? `სემესტრი ${user.semester || 1}` : `Semester ${user.semester || 1}`}
+              {lang === "ge" ? `სემესტრი ${Math.min(3, user.semester || 1)}` : `Semester ${Math.min(3, user.semester || 1)}`}
             </span>
           </div>
         </button>
@@ -243,24 +293,16 @@ export default function App() {
 
       <div className="main-wrap">
         <header className="topbar">
-          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-            {!logoFailed && (
-              <img
-                src="/gau-christmas.png"
-                alt="GAU"
-                onError={() => setLogoFailed(true)}
-                className={`gau-logo-img ${theme === "dark" ? "gau-logo-pill" : ""}`}
-                style={{ height: "26px" }}
-              />
-            )}
+          <div style={{ display: "flex", alignItems: "center" }}>
             <strong className="topbar-route">
               GAUMARTIVE / {navItems.find((n) => n.id === route)?.[lang]}
             </strong>
           </div>
 
-          {/* LIVE CHRISTMAS COUNTDOWN BOXES ON TOP */}
-          <div className="xmas-top-timer" aria-label="Christmas Countdown">
-            <span className="xmas-top-label">🎄 {lang === "ge" ? "შობამდე" : "Christmas"}</span>
+          <div className="xmas-top-timer" aria-label="Countdown">
+            <span className="xmas-top-label">
+              🎄 {lang === "ge" ? "ახალწლამდე" : "New Year"}
+            </span>
             <div className="xmas-top-boxes">
               <div className="top-cd-box">
                 <strong>{xmas.days}</strong>
@@ -320,7 +362,8 @@ export default function App() {
               <div className="hero">
                 <div>
                   <span className="hero-tag">
-                    🎄 {getFacultyLabel(user.faculty, lang)} · {lang === "ge" ? `სემესტრი ${user.semester || 1}` : `Sem ${user.semester || 1}`}
+                    🎄 {getFacultyLabel(user.faculty, lang)} ·{" "}
+                    {lang === "ge" ? `სემესტრი ${Math.min(3, user.semester || 1)}` : `Sem ${Math.min(3, user.semester || 1)}`}
                   </span>
                   <h1>
                     {lang === "ge"
@@ -348,7 +391,7 @@ export default function App() {
                   <h2>{lang === "ge" ? "ჭკვიანი განრიგი" : "Smart Schedule & Clash Detector"}</h2>
                   <p>
                     {lang === "ge"
-                      ? `კვირაში ${stats.classCount} ლექციაა ჩანიშნული. შეამოწმე აუდიტორიები და გადაფარვები.`
+                      ? `კვირაში ${stats.classCount} ლექციაა ჩანიშნული. შეამოწმეთ აუდიტორიები და გადაფარვები.`
                       : `${stats.classCount} classes tracked this week. Check rooms, lecturers, and overlaps.`}
                   </p>
                   <strong className="card-cta">
@@ -390,7 +433,7 @@ export default function App() {
                   <h2>{lang === "ge" ? "AI სასწავლო ჰაბი" : "AI Study Hub"}</h2>
                   <p>
                     {lang === "ge"
-                      ? "ატვირთე ლექციის PDF-ები, მიიღე შპარგალკები, ფლეშქარდები და Exam Boss Fight ტესტები."
+                      ? "ატვირთეთ ლექციის PDF-ები, მიიღეთ შპარგალკები, ფლეშქარდები და Exam Boss Fight ტესტები."
                       : "Upload lecture PDFs for cheat sheets, flashcards, and timed Exam Boss Fight tests."}
                   </p>
                   <strong className="card-cta">
@@ -398,18 +441,17 @@ export default function App() {
                   </strong>
                 </article>
 
-                {/* ROW 3: PROFILE / SEMESTER CARD + FOCUS TIMER */}
                 <article className="card span-2 holiday-card" onClick={() => setRoute("profiles")}>
                   <div className="card-head-row">
                     <span className="pill pill-mint">
-                    {lang === "ge" ? `სემესტრი ${Math.min(3, user.semester || 1)} / 3` : `Semester ${Math.min(3, user.semester || 1)} / 3`}
-                  </span>
+                      {lang === "ge" ? `სემესტრი ${Math.min(3, user.semester || 1)} / 3` : `Semester ${Math.min(3, user.semester || 1)} / 3`}
+                    </span>
                     <span className="pill pill-violet">{user.email}</span>
                   </div>
                   <h2>{lang === "ge" ? "შენი პროფილი და GAU თანაკურსელები" : "Your Profile & GAU Community"}</h2>
                   <p>
                     {lang === "ge"
-                      ? "დაათვალიერე სხვა სტუდენტების პროფილები, სემესტრები და შეადარე GPA / ECTS."
+                      ? "დაათვალიერეთ სხვა სტუდენტების პროფილები, სემესტრები და შეადარეთ GPA / ECTS."
                       : "Browse classmates, check semester progress, send kudos, and compare GPA / ECTS."}
                   </p>
                   <strong className="card-cta">

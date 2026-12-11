@@ -3,44 +3,66 @@ import { RotateCcw, CheckCircle2, CircleDashed, Lock } from "lucide-react";
 
 const TREE_KEY = "gaumartive_tree_react_v1";
 
-const CURRICULUM = [
-  { id: "py1", sem: 1, name: "Python Programming", ects: 6, prereqs: [] },
-  { id: "calc1", sem: 1, name: "Calculus I", ects: 6, prereqs: [] },
-  { id: "web1", sem: 1, name: "HTML & CSS Foundations", ects: 5, prereqs: [] },
-  { id: "arch", sem: 1, name: "Binary & Computer Arch", ects: 5, prereqs: [] },
-  { id: "oop", sem: 2, name: "Object-Oriented Prog", ects: 6, prereqs: ["py1"] },
-  { id: "calc2", sem: 2, name: "Calculus II", ects: 6, prereqs: ["calc1"] },
-  { id: "net", sem: 2, name: "Computer Networks", ects: 5, prereqs: ["arch"] },
-  { id: "os", sem: 2, name: "Operating Systems", ects: 5, prereqs: ["arch"] },
-  { id: "dsa", sem: 3, name: "Data Structures & Algos", ects: 6, prereqs: ["oop"] },
-  { id: "linalg", sem: 3, name: "Linear Algebra & Prob", ects: 6, prereqs: ["calc2"] },
-  { id: "js", sem: 3, name: "JavaScript & DOM", ects: 5, prereqs: ["web1", "py1"] },
-  { id: "db", sem: 3, name: "Databases & SQL", ects: 5, prereqs: ["oop"] },
-  { id: "ml", sem: 4, name: "Machine Learning", ects: 6, prereqs: ["dsa", "linalg"] },
-  { id: "ai", sem: 4, name: "AI & Neural Networks", ects: 6, prereqs: ["dsa", "linalg"] },
-  { id: "fullstack", sem: 4, name: "Full-Stack Web Apps", ects: 6, prereqs: ["js", "db"] },
-  { id: "sec", sem: 4, name: "Cybersecurity Basics", ects: 5, prereqs: ["net", "os"] },
+export const DIGITAL_TECH_AI_CURRICULUM = [
+  // Semester 1
+  { id: "cs_intro", sem: 1, ge: "შესავალი კომპიუტერულ მეცნიერებებში", en: "Introduction to Computer Science", ects: 6, prereqs: [] },
+  { id: "py_prog", sem: 1, ge: "პროგრამირების საფუძვლები (Python)", en: "Programming Fundamentals (Python)", ects: 6, prereqs: [] },
+  { id: "calc_1", sem: 1, ge: "მათემატიკური ანალიზი I (Calculus I)", en: "Calculus I", ects: 6, prereqs: [] },
+  { id: "web_1", sem: 1, ge: "ვებ-ტექნოლოგიები I (HTML & CSS)", en: "Web Technologies I (HTML & CSS)", ects: 5, prereqs: [] },
+  { id: "acad_eng_1", sem: 1, ge: "აკადემიური ინგლისური ენა I", en: "Academic English I", ects: 5, prereqs: [] },
+
+  // Semester 2
+  { id: "oop_cpp", sem: 2, ge: "ობიექტზე ორიენტირებული პროგრამირება", en: "Object-Oriented Programming", ects: 6, prereqs: ["py_prog"] },
+  { id: "calc_2", sem: 2, ge: "მათემატიკური ანალიზი II (Calculus II)", en: "Calculus II", ects: 6, prereqs: ["calc_1"] },
+  { id: "discrete_math", sem: 2, ge: "დისკრეტული მათემატიკა და ლოგიკა", en: "Discrete Mathematics & Logic", ects: 6, prereqs: ["cs_intro"] },
+  { id: "comp_arch", sem: 2, ge: "კომპიუტერული არქიტექტურა და ოპერაციული სისტემები", en: "Computer Architecture & OS", ects: 5, prereqs: ["cs_intro"] },
+  { id: "web_2", sem: 2, ge: "ვებ-ტექნოლოგიები II (JavaScript)", en: "Web Technologies II (JavaScript)", ects: 5, prereqs: ["web_1"] },
+
+  // Semester 3
+  { id: "dsa", sem: 3, ge: "მონაცემთა სტრუქტურები და ალგორითმები", en: "Data Structures & Algorithms", ects: 6, prereqs: ["oop_cpp", "discrete_math"] },
+  { id: "lin_alg_prob", sem: 3, ge: "წრფივი ალგებრა, ალბათობა და სტატისტიკა", en: "Linear Algebra, Probability & Statistics", ects: 6, prereqs: ["calc_2"] },
+  { id: "db_sys", sem: 3, ge: "მონაცემთა ბაზების სისტემები", en: "Database Systems", ects: 6, prereqs: ["oop_cpp"] },
+  { id: "comp_net", sem: 3, ge: "კომპიუტერული ქსელები", en: "Computer Networks", ects: 5, prereqs: ["comp_arch"] },
+  { id: "frontend_ui", sem: 3, ge: "თანამედროვე ვებ-დეველოპმენტი (React)", en: "Modern Web Development (React)", ects: 5, prereqs: ["web_2"] },
+
+  // Semester 4
+  { id: "ai_fund", sem: 4, ge: "ხელოვნური ინტელექტის საფუძვლები", en: "Foundations of Artificial Intelligence", ects: 6, prereqs: ["dsa", "lin_alg_prob"] },
+  { id: "ml_intro", sem: 4, ge: "მანქანური სწავლების საფუძვლები", en: "Introduction to Machine Learning", ects: 6, prereqs: ["dsa", "lin_alg_prob"] },
+  { id: "soft_eng", sem: 4, ge: "პროგრამული ინჟინერია და Git", en: "Software Engineering & Version Control", ects: 5, prereqs: ["db_sys", "frontend_ui"] },
+  { id: "info_sec", sem: 4, ge: "ინფორმაციული და კიბერუსაფრთხოება", en: "Information & Cybersecurity", ects: 5, prereqs: ["comp_net"] },
 ];
+
+export const ECTS_MAP = Object.fromEntries(
+  DIGITAL_TECH_AI_CURRICULUM.map((c) => [c.id, c.ects])
+);
 
 export default function SkillTree({ lang }) {
   const [completed, setCompleted] = useState(() => {
     try {
       const saved = localStorage.getItem(TREE_KEY);
-      return saved ? JSON.parse(saved) : ["py1", "web1"];
+      if (!saved) return [];
+      const parsed = JSON.parse(saved);
+      return Array.isArray(parsed)
+        ? parsed.filter((id) => Boolean(ECTS_MAP[id]))
+        : [];
     } catch {
-      return ["py1", "web1"];
+      return [];
     }
   });
 
   useEffect(() => {
-    localStorage.setItem(TREE_KEY, JSON.stringify(completed));
+    try {
+      localStorage.setItem(TREE_KEY, JSON.stringify(completed));
+    } catch {
+      // ignore storage errors
+    }
   }, [completed]);
 
   const completedSet = new Set(completed);
   const isUnlocked = (course) => course.prereqs.every((p) => completedSet.has(p));
 
   const toggleCourse = (id) => {
-    const course = CURRICULUM.find((c) => c.id === id);
+    const course = DIGITAL_TECH_AI_CURRICULUM.find((c) => c.id === id);
     if (!course) return;
 
     if (completedSet.has(id)) {
@@ -48,7 +70,7 @@ export default function SkillTree({ lang }) {
       let changed = true;
       while (changed) {
         changed = false;
-        CURRICULUM.forEach((c) => {
+        DIGITAL_TECH_AI_CURRICULUM.forEach((c) => {
           if (!toDrop.has(c.id) && c.prereqs.some((p) => toDrop.has(p))) {
             toDrop.add(c.id);
             changed = true;
@@ -61,7 +83,9 @@ export default function SkillTree({ lang }) {
     }
   };
 
-  const earnedEcts = CURRICULUM.filter((c) => completedSet.has(c.id)).reduce((s, c) => s + c.ects, 0);
+  const earnedEcts = DIGITAL_TECH_AI_CURRICULUM
+    .filter((c) => completedSet.has(c.id))
+    .reduce((s, c) => s + c.ects, 0);
   const pct = Math.min(100, (earnedEcts / 240) * 100);
 
   return (
@@ -69,13 +93,15 @@ export default function SkillTree({ lang }) {
       <div className="hero">
         <div>
           <span className="hero-tag" style={{ background: "var(--sky-soft)", color: "var(--sky)" }}>
-            {lang === "ge" ? "მოდული 03 · 240 ECTS ხე" : "MODULE 03 · DEGREE SKILL TREE"}
+            {lang === "ge"
+              ? "მოდული 03 · ციფრული ტექნოლოგიები და AI · 240 ECTS"
+              : "MODULE 03 · DIGITAL TECH & AI · 240 ECTS"}
           </span>
           <h1>{lang === "ge" ? "სასწავლო პროგრამის ხე" : "Degree Skill Tree"}</h1>
           <p>
             {lang === "ge"
-              ? "მონიშნე ჩაბარებული საგნები და გახსენი მომდევნო სემესტრის პრერეკვიზიტები."
-              : "Click unlocked courses to mark them passed and unlock next-semester prerequisites."}
+              ? "ციფრული ტექნოლოგიებისა და ხელოვნური ინტელექტის საბაკალავრო პროგრამის საგნები და პრერეკვიზიტები."
+              : "Digital Technology & AI undergraduate courses, prerequisites, and 240 ECTS progress."}
           </p>
         </div>
         <button className="btn btn-soft" onClick={() => setCompleted([])}>
@@ -86,8 +112,14 @@ export default function SkillTree({ lang }) {
 
       <div className="ects-card">
         <div className="ects-head">
-          <span>BSc Digital Technology &amp; AI</span>
-          <span className="mono">{earnedEcts} / 240 ECTS ({pct.toFixed(1)}%)</span>
+          <span>
+            {lang === "ge"
+              ? "ციფრული ტექნოლოგიები და ხელოვნური ინტელექტი (BSc)"
+              : "BSc Digital Technology & Artificial Intelligence"}
+          </span>
+          <span className="mono">
+            {earnedEcts} / 240 ECTS ({pct.toFixed(1)}%)
+          </span>
         </div>
         <div className="ects-track">
           <div className="ects-fill" style={{ width: `${pct}%` }} />
@@ -96,23 +128,29 @@ export default function SkillTree({ lang }) {
 
       <div className="tree-grid">
         {[1, 2, 3, 4].map((sem) => {
-          const semCourses = CURRICULUM.filter((c) => c.sem === sem);
+          const semCourses = DIGITAL_TECH_AI_CURRICULUM.filter((c) => c.sem === sem);
           const doneCount = semCourses.filter((c) => completedSet.has(c.id)).length;
 
           return (
             <div key={sem} className="sem-col">
               <div className="sem-title">
                 <span>{lang === "ge" ? `სემესტრი 0${sem}` : `Semester 0${sem}`}</span>
-                <span style={{ color: "var(--sky)" }}>{doneCount}/{semCourses.length}</span>
+                <span style={{ color: "var(--sky)" }}>
+                  {doneCount}/{semCourses.length}
+                </span>
               </div>
 
               {semCourses.map((c) => {
                 const done = completedSet.has(c.id);
                 const open = isUnlocked(c);
                 const cls = done ? "node-done" : open ? "node-open" : "node-locked";
+                const courseTitle = lang === "ge" ? c.ge : c.en;
                 const missing = c.prereqs
                   .filter((p) => !completedSet.has(p))
-                  .map((p) => CURRICULUM.find((x) => x.id === p)?.name)
+                  .map((p) => {
+                    const found = DIGITAL_TECH_AI_CURRICULUM.find((x) => x.id === p);
+                    return found ? (lang === "ge" ? found.ge : found.en) : p;
+                  })
                   .join(", ");
 
                 return (
@@ -123,15 +161,25 @@ export default function SkillTree({ lang }) {
                     disabled={!done && !open}
                   >
                     <div className="node-top">
-                      {done ? <CheckCircle2 size={18} /> : open ? <CircleDashed size={18} /> : <Lock size={18} />}
+                      {done ? (
+                        <CheckCircle2 size={18} />
+                      ) : open ? (
+                        <CircleDashed size={18} />
+                      ) : (
+                        <Lock size={18} />
+                      )}
                       <span className="pill">{c.ects} ECTS</span>
                     </div>
-                    <div className="node-name">{c.name}</div>
+                    <div className="node-name">{courseTitle}</div>
                     <div className="node-sub">
                       {done
-                        ? lang === "ge" ? "ჩაბარებულია" : "Completed"
+                        ? lang === "ge"
+                          ? "ჩაბარებულია"
+                          : "Completed"
                         : open
-                        ? lang === "ge" ? "დააკლიკე მოსანიშნად" : "Click to complete"
+                        ? lang === "ge"
+                          ? "დააკლიკე მოსანიშნად"
+                          : "Click to complete"
                         : `${lang === "ge" ? "საჭიროებს:" : "Needs:"} ${missing}`}
                     </div>
                   </button>

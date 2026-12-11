@@ -1,192 +1,266 @@
 import { useState, useEffect } from "react";
-import { Plus, Trash2, AlertTriangle, MapPin, User, Clock } from "lucide-react";
+import { CalendarPlus, Clock, MapPin, User, Trash2, AlertTriangle, Calendar } from "lucide-react";
+
+const SCHEDULE_KEY = "gaumartive_schedule_v1";
 
 const DAYS = [
-  { id: "mon", en: "Monday", ge: "ორშაბათი" },
-  { id: "tue", en: "Tuesday", ge: "სამშაბათი" },
-  { id: "wed", en: "Wednesday", ge: "ოთხშაბათი" },
-  { id: "thu", en: "Thursday", ge: "ხუთშაბათი" },
-  { id: "fri", en: "Friday", ge: "პარასკევი" },
+  { id: "mon", ge: "ორშაბათი", en: "Monday" },
+  { id: "tue", ge: "სამშაბათი", en: "Tuesday" },
+  { id: "wed", ge: "ოთხშაბათი", en: "Wednesday" },
+  { id: "thu", ge: "ხუთშაბათი", en: "Thursday" },
+  { id: "fri", ge: "პარასკევი", en: "Friday" },
 ];
 
-const DEFAULT_CLASSES = [
-  { id: "1", day: "mon", start: "11:00", end: "13:00", title: "ტექნიკური ინგლისური I", lecturer: "ნინო ივანიძე", room: "A322", type: "Lecture", color: "mint" },
-  { id: "2", day: "mon", start: "13:00", end: "15:00", title: "კალკულუსი", lecturer: "ნიკოლოზ მალაფერიძე", room: "A317", type: "Lecture", color: "coral" },
-  { id: "3", day: "mon", start: "14:00", end: "16:00", title: "სტიპენდიის საინფორმაციო შეხვედრა", lecturer: "GAU ღონისძიება", room: "A200", type: "Event", color: "sky" },
-  { id: "4", day: "thu", start: "10:00", end: "12:00", title: "ვებ ტექნოლოგიები 1 (HTML, CSS)", lecturer: "ნინო მამაგულაშვილი", room: "A322", type: "Lecture", color: "violet" },
-  { id: "5", day: "thu", start: "12:00", end: "14:00", title: "ინფორმაციული ტექნოლოგიების საფუძვლები", lecturer: "ნინო ოოფურია", room: "A316", type: "Lecture", color: "sun" },
-];
+const ACCENTS = ["cc-mint", "cc-coral", "cc-sky", "cc-violet", "cc-sun"];
 
 function toMinutes(timeStr) {
+  if (!timeStr || !timeStr.includes(":")) return 0;
   const [h, m] = timeStr.split(":").map(Number);
   return h * 60 + m;
-}
-
-function hasClash(target, allOnDay) {
-  const s1 = toMinutes(target.start);
-  const e1 = toMinutes(target.end);
-  return allOnDay.some((other) => {
-    if (other.id === target.id) return false;
-    const s2 = toMinutes(other.start);
-    const e2 = toMinutes(other.end);
-    return s1 < e2 && s2 < e1;
-  });
 }
 
 export default function Schedule({ lang }) {
   const [classes, setClasses] = useState(() => {
     try {
-      const saved = localStorage.getItem("gaumartive_schedule_v1");
-      return saved ? JSON.parse(saved) : DEFAULT_CLASSES;
+      const saved = localStorage.getItem(SCHEDULE_KEY);
+      return saved ? JSON.parse(saved) : [];
     } catch {
-      return DEFAULT_CLASSES;
+      return [];
     }
   });
 
-  const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState({
-    day: "tue",
-    start: "10:00",
-    end: "12:00",
-    title: "",
-    lecturer: "",
-    room: "A322",
-    color: "coral",
-  });
+  const [day, setDay] = useState("mon");
+  const [start, setStart] = useState("10:00");
+  const [end, setEnd] = useState("11:50");
+  const [title, setTitle] = useState("");
+  const [lecturer, setLecturer] = useState("");
+  const [room, setRoom] = useState("");
+  const [formError, setFormError] = useState("");
 
   useEffect(() => {
-    localStorage.setItem("gaumartive_schedule_v1", JSON.stringify(classes));
+    try {
+      localStorage.setItem(SCHEDULE_KEY, JSON.stringify(classes));
+    } catch {
+      // ignore storage errors
+    }
   }, [classes]);
 
-  const addClass = (e) => {
+  const handleAdd = (e) => {
     e.preventDefault();
-    if (!form.title.trim()) return;
-    setClasses((prev) => [...prev, { ...form, id: String(Date.now()), type: "Lecture" }]);
-    setForm({ ...form, title: "", lecturer: "" });
-    setShowForm(false);
+    setFormError("");
+    if (!title.trim()) {
+      setFormError(lang === "ge" ? "გთხოვთ, მიუთითოთ საგნის დასახელება." : "Please enter a course name.");
+      return;
+    }
+    if (toMinutes(end) <= toMinutes(start)) {
+      setFormError(
+        lang === "ge"
+          ? "დასრულების დრო უნდა აღემატებოდეს დაწყების დროს."
+          : "End time must be later than start time."
+      );
+      return;
+    }
+
+    const newItem = {
+      id: "cls_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+      day,
+      start,
+      end,
+      title: title.trim(),
+      lecturer: lecturer.trim(),
+      room: room.trim(),
+      accent: ACCENTS[classes.length % ACCENTS.length],
+    };
+
+    setClasses((prev) => [...prev, newItem]);
+    setTitle("");
+    setLecturer("");
+    setRoom("");
   };
 
-  const removeClass = (id) => setClasses((prev) => prev.filter((c) => c.id !== id));
+  const handleDelete = (id) => {
+    setClasses((prev) => prev.filter((c) => c.id !== id));
+  };
 
-  const totalClashes = DAYS.reduce((count, d) => {
+  const isClashing = (item, dayList) => {
+    const aStart = toMinutes(item.start);
+    const aEnd = toMinutes(item.end);
+    return dayList.some((other) => {
+      if (other.id === item.id) return false;
+      const bStart = toMinutes(other.start);
+      const bEnd = toMinutes(other.end);
+      return aStart < bEnd && bStart < aEnd;
+    });
+  };
+
+  const totalClashes = DAYS.reduce((sum, d) => {
     const dayItems = classes.filter((c) => c.day === d.id);
-    return count + dayItems.filter((c) => hasClash(c, dayItems)).length;
+    return sum + dayItems.filter((item) => isClashing(item, dayItems)).length;
   }, 0);
 
   return (
     <div className="view-enter">
       <div className="hero">
         <div>
-          <span className="hero-tag">
-            {lang === "ge" ? "მოდული 01 · განრიგი" : "MODULE 01 · SMART TIMETABLE"}
+          <span className="hero-tag" style={{ background: "var(--coral-soft)", color: "var(--coral)" }}>
+            {lang === "ge" ? "მოდული 01 · ჭკვიანი განრიგი" : "MODULE 01 · SMART SCHEDULE"}
           </span>
-          <h1>{lang === "ge" ? "კვირის განრიგი" : "Smart Weekly Schedule"}</h1>
+          <h1>{lang === "ge" ? "სასწავლო განრიგი" : "Class Schedule"}</h1>
           <p>
             {lang === "ge"
-              ? "ავტომატური გადაფარვების დეტექტორი, აუდიტორიები და ლექტორები."
-              : "Auto-detects time clashes, highlights rooms, and hides empty clutter."}
+              ? "შეადგინეთ თქვენი ინდივიდუალური კვირის განრიგი და აკონტროლეთ დროის გადაფარვები."
+              : "Build your weekly timetable and detect scheduling overlaps automatically."}
           </p>
         </div>
 
-        <div className="btn-row">
-          {totalClashes > 0 && (
-            <span className="clash-banner">
-              <AlertTriangle size={15} />
-              {totalClashes} {lang === "ge" ? "გადაფარვა" : "Clash Alerts"}
-            </span>
-          )}
-          <button className="btn btn-primary" onClick={() => setShowForm((s) => !s)}>
-            <Plus size={16} />
-            {lang === "ge" ? "ლექციის დამატება" : "Add Class"}
-          </button>
+        {totalClashes > 0 && (
+          <span className="clash-banner">
+            <AlertTriangle size={15} />
+            {totalClashes} {lang === "ge" ? "დროის გადაფარვა" : "time clashes"}
+          </span>
+        )}
+      </div>
+
+      <form className="add-form" onSubmit={handleAdd}>
+        <select value={day} onChange={(e) => setDay(e.target.value)} aria-label="Day">
+          {DAYS.map((d) => (
+            <option key={d.id} value={d.id}>
+              {lang === "ge" ? d.ge : d.en}
+            </option>
+          ))}
+        </select>
+
+        <input
+          type="time"
+          value={start}
+          onChange={(e) => setStart(e.target.value)}
+          aria-label="Start time"
+        />
+        <input
+          type="time"
+          value={end}
+          onChange={(e) => setEnd(e.target.value)}
+          aria-label="End time"
+        />
+        <input
+          type="text"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder={lang === "ge" ? "საგნის დასახელება *" : "Course title *"}
+        />
+        <input
+          type="text"
+          value={lecturer}
+          onChange={(e) => setLecturer(e.target.value)}
+          placeholder={lang === "ge" ? "ლექტორი (არასავალდებულო)" : "Lecturer (optional)"}
+        />
+        <input
+          type="text"
+          value={room}
+          onChange={(e) => setRoom(e.target.value)}
+          placeholder={lang === "ge" ? "აუდიტორია (მაგ: A322)" : "Room (e.g. A322)"}
+        />
+
+        <button type="submit" className="btn btn-primary">
+          <CalendarPlus size={16} />
+          {lang === "ge" ? "დამატება" : "Add Class"}
+        </button>
+      </form>
+
+      {formError && <div className="ai-error">{formError}</div>}
+
+      {classes.length === 0 ? (
+        <div className="schedule-empty-prompt">
+          <div className="ai-drop-icon" style={{ background: "var(--coral-soft)", color: "var(--coral)" }}>
+            <Calendar size={26} />
+          </div>
+          <h2>
+            {lang === "ge"
+              ? "თქვენი განრიგი ამჟამად ცარიელია"
+              : "Your schedule is currently blank"}
+          </h2>
+          <p>
+            {lang === "ge"
+              ? "პატივცემულო სტუდენტო, გთხოვთ, ზემოთ მოცემული ფორმის გამოყენებით შეიყვანოთ თქვენი პირადი სასწავლო განრიგი — მიუთითოთ დღე, საათები, საგნის სახელწოდება, სურვილისამებრ ლექტორი და აუდიტორია."
+              : "Dear student, please enter your personal weekly schedule using the form above by specifying the day, time slot, course name, and optionally your lecturer and room."}
+          </p>
         </div>
-      </div>
+      ) : (
+        <div className="schedule-stack">
+          {DAYS.map((d) => {
+            const items = classes
+              .filter((c) => c.day === d.id)
+              .sort((a, b) => toMinutes(a.start) - toMinutes(b.start));
 
-      {showForm && (
-        <form className="add-form" onSubmit={addClass}>
-          <input
-            placeholder={lang === "ge" ? "საგნის დასახელება..." : "Course title..."}
-            value={form.title}
-            onChange={(e) => setForm({ ...form, title: e.target.value })}
-            required
-          />
-          <input
-            placeholder={lang === "ge" ? "ლექტორი" : "Lecturer"}
-            value={form.lecturer}
-            onChange={(e) => setForm({ ...form, lecturer: e.target.value })}
-          />
-          <input
-            placeholder="Room (A322)"
-            value={form.room}
-            onChange={(e) => setForm({ ...form, room: e.target.value })}
-            style={{ maxWidth: 110 }}
-          />
-          <select value={form.day} onChange={(e) => setForm({ ...form, day: e.target.value })}>
-            {DAYS.map((d) => (
-              <option key={d.id} value={d.id}>{lang === "ge" ? d.ge : d.en}</option>
-            ))}
-          </select>
-          <input type="time" value={form.start} onChange={(e) => setForm({ ...form, start: e.target.value })} />
-          <input type="time" value={form.end} onChange={(e) => setForm({ ...form, end: e.target.value })} />
-          <button type="submit" className="btn btn-primary">
-            {lang === "ge" ? "შენახვა" : "Save"}
-          </button>
-        </form>
-      )}
-
-      <div className="schedule-stack">
-        {DAYS.map((day) => {
-          const dayItems = classes
-            .filter((c) => c.day === day.id)
-            .sort((a, b) => toMinutes(a.start) - toMinutes(b.start));
-
-          return (
-            <section key={day.id} className="day-block">
-              <div className="day-head">
-                <h2>{lang === "ge" ? day.ge : day.en}</h2>
-                <span className="pill">{dayItems.length} {lang === "ge" ? "საგანი" : "items"}</span>
-              </div>
-
-              {dayItems.length === 0 ? (
-                <div className="day-empty">
-                  {lang === "ge" ? "თავისუფალი დღე — ლექციები არ არის" : "Free day — no classes scheduled"}
+            return (
+              <section key={d.id} className="day-block">
+                <div className="day-head">
+                  <h2>{lang === "ge" ? d.ge : d.en}</h2>
+                  <span className="pill">
+                    {items.length} {lang === "ge" ? "საგანი" : items.length === 1 ? "class" : "classes"}
+                  </span>
                 </div>
-              ) : (
-                <div className="day-cards">
-                  {dayItems.map((item) => {
-                    const clash = hasClash(item, dayItems);
-                    return (
-                      <article key={item.id} className={`class-card cc-${item.color} ${clash ? "cc-clash" : ""}`}>
-                        <div className="class-time">
-                          <Clock size={14} />
-                          <span>{item.start} – {item.end}</span>
-                          {clash && (
-                            <span className="clash-pill">
-                              <AlertTriangle size={12} /> {lang === "ge" ? "გადაფარვა" : "Overlap"}
+
+                {items.length === 0 ? (
+                  <div className="day-empty">
+                    {lang === "ge" ? "ამ დღეს ლექციები არ არის დამატებული." : "No classes added for this day."}
+                  </div>
+                ) : (
+                  <div className="day-cards">
+                    {items.map((item) => {
+                      const clash = isClashing(item, items);
+                      return (
+                        <article
+                          key={item.id}
+                          className={`class-card ${item.accent || "cc-sky"} ${clash ? "cc-clash" : ""}`}
+                        >
+                          <div className="class-time">
+                            <span>
+                              <Clock size={13} style={{ verticalAlign: "middle", marginRight: 5 }} />
+                              {item.start} – {item.end}
                             </span>
-                          )}
-                        </div>
-
-                        <div className="class-body">
-                          <h3>{item.title}</h3>
-                          <div className="class-meta">
-                            <span><User size={13} /> {item.lecturer || "TBA"}</span>
-                            <span><MapPin size={13} /> {item.room || "TBA"}</span>
+                            {clash && (
+                              <span className="clash-pill">
+                                <AlertTriangle size={12} />
+                                {lang === "ge" ? "გადაფარვა" : "Overlap"}
+                              </span>
+                            )}
                           </div>
-                        </div>
 
-                        <button className="del-btn" onClick={() => removeClass(item.id)} title="Remove">
-                          <Trash2 size={15} />
-                        </button>
-                      </article>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
-          );
-        })}
-      </div>
+                          <div className="class-body">
+                            <h3>{item.title}</h3>
+                            <div className="class-meta">
+                              {item.lecturer && (
+                                <span>
+                                  <User size={13} /> {item.lecturer}
+                                </span>
+                              )}
+                              {item.room && (
+                                <span>
+                                  <MapPin size={13} /> {item.room}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            className="del-btn"
+                            onClick={() => handleDelete(item.id)}
+                            title={lang === "ge" ? "წაშლა" : "Remove"}
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        </article>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
