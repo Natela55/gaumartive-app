@@ -1,4 +1,3 @@
-import ChristmasDecor from "./components/ChristmasDecor";
 import { useState } from "react";
 import { LayoutGrid, Calendar, Calculator, GitBranch, Sparkles, ArrowRight, AlertTriangle } from "lucide-react";
 import Schedule from "./modules/Schedule";
