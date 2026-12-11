@@ -10,13 +10,27 @@ import {
   XCircle,
   Loader2,
   RotateCcw,
+  Copy,
+  Check,
+  Printer,
+  Trash2,
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import "katex/dist/katex.min.css";
 
-const API_BASE = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
+const API_BASE = (import.meta.env.VITE_API_URL || "http://127.0.0.1:8000").replace(/\/+$/, "");
+const STORAGE_KEY = "gaumartive_ai_hub_v1";
+
+function loadSession() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
 
 const MathText = ({ children }) => (
   <div className="md-body">
@@ -27,29 +41,88 @@ const MathText = ({ children }) => (
 );
 
 export default function AIHub({ lang }) {
-  const [doc, setDoc] = useState(null);
+  const saved = useRef(loadSession()).current;
+
+  const [doc, setDoc] = useState(saved?.doc || null);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState("ask"); // ask | cheatsheet | quiz
+  const [tab, setTab] = useState(saved?.tab || "ask"); // ask | cheatsheet | quiz
 
   // Ask Tutor state
   const [question, setQuestion] = useState("");
-  const [messages, setMessages] = useState([]);
+  const [messages, setMessages] = useState(saved?.messages || []);
   const [asking, setAsking] = useState(false);
   const chatEndRef = useRef(null);
+
+  // Cheat Sheet state
+  const [cheatsheet, setCheatsheet] = useState(saved?.cheatsheet || "");
+  const [loadingSheet, setLoadingSheet] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const sheetRef = useRef(null);
+
+  // Exam Boss Fight (Quiz) state
+  const [quiz, setQuiz] = useState(saved?.quiz || []);
+  const [answers, setAnswers] = useState(saved?.answers || {});
+  const [loadingQuiz, setLoadingQuiz] = useState(false);
+
+  // Persist session to localStorage
+  useEffect(() => {
+    try {
+      if (!doc) {
+        localStorage.removeItem(STORAGE_KEY);
+      } else {
+        localStorage.setItem(
+          STORAGE_KEY,
+          JSON.stringify({ doc, tab, messages, cheatsheet, quiz, answers })
+        );
+      }
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [doc, tab, messages, cheatsheet, quiz, answers]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, asking]);
 
-  // Cheat Sheet state
-  const [cheatsheet, setCheatsheet] = useState("");
-  const [loadingSheet, setLoadingSheet] = useState(false);
+  const parseError = async (res, fallback) => {
+    if (res.status === 429) {
+      return lang === "ge"
+        ? "ძალიან ბევრი მოთხოვნაა — დაელოდე ერთ წუთს და სცადე თავიდან."
+        : "Too many requests — please wait a minute and try again.";
+    }
+    if (res.status === 404) {
+      return lang === "ge"
+        ? "სესიის ვადა ამოიწურა (სერვერი გადაიტვირთა). ატვირთე PDF თავიდან."
+        : "Lecture session expired on the server. Please re-upload the PDF.";
+    }
+    try {
+      const data = await res.json();
+      return data.detail || fallback;
+    } catch {
+      return fallback;
+    }
+  };
 
-  // Exam Boss Fight (Quiz) state
-  const [quiz, setQuiz] = useState([]);
-  const [answers, setAnswers] = useState({});
-  const [loadingQuiz, setLoadingQuiz] = useState(false);
+  const formatCatchError = (err) => {
+    if (err instanceof TypeError || /failed to fetch/i.test(err?.message || "")) {
+      return lang === "ge"
+        ? "სერვერთან კავშირი ვერ დამყარდა. თუ სერვერი იღვიძებს, სცადე 10 წამში."
+        : "Could not reach the AI server. If it's waking up, try again in 10 seconds.";
+    }
+    return err?.message || "Unexpected error";
+  };
+
+  const handleClearSession = () => {
+    setDoc(null);
+    setMessages([]);
+    setCheatsheet("");
+    setQuiz([]);
+    setAnswers({});
+    setTab("ask");
+    setError("");
+    localStorage.removeItem(STORAGE_KEY);
+  };
 
   const handleUpload = async (e) => {
     const file = e.target.files?.[0];
@@ -61,8 +134,8 @@ export default function AIHub({ lang }) {
       const formData = new FormData();
       formData.append("file", file);
       const res = await fetch(`${API_BASE}/upload`, { method: "POST", body: formData });
+      if (!res.ok) throw new Error(await parseError(res, "Upload failed"));
       const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || "Upload failed");
 
       setDoc(data);
       setMessages([]);
@@ -70,9 +143,10 @@ export default function AIHub({ lang }) {
       setQuiz([]);
       setAnswers({});
     } catch (err) {
-      setError(err.message || "Could not connect to AI backend (is port 8000 running?)");
+      setError(formatCatchError(err));
     } finally {
       setUploading(false);
+      e.target.value = ""; // Allows re-uploading the same PDF if needed
     }
   };
 
@@ -92,11 +166,11 @@ export default function AIHub({ lang }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ doc_id: doc.doc_id, question: q, lang, history: prevMessages }),
       });
+      if (!res.ok) throw new Error(await parseError(res, "Failed to get answer"));
       const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || "Failed to get answer");
       setMessages((prev) => [...prev, { role: "ai", text: data.answer }]);
     } catch (err) {
-      setError(err.message);
+      setError(formatCatchError(err));
     } finally {
       setAsking(false);
     }
@@ -113,14 +187,52 @@ export default function AIHub({ lang }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ doc_id: doc.doc_id, lang }),
       });
+      if (!res.ok) throw new Error(await parseError(res, "Failed to generate cheat sheet"));
       const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || "Failed to generate cheat sheet");
       setCheatsheet(data.cheatsheet);
     } catch (err) {
-      setError(err.message);
+      setError(formatCatchError(err));
     } finally {
       setLoadingSheet(false);
     }
+  };
+
+  const handleCopySheet = async () => {
+    if (!cheatsheet) return;
+    try {
+      await navigator.clipboard.writeText(cheatsheet);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setError(lang === "ge" ? "კოპირება ვერ მოხერხდა." : "Could not copy to clipboard.");
+    }
+  };
+
+  const handlePrintSheet = () => {
+    if (!sheetRef.current) return;
+    const win = window.open("", "_blank", "width=860,height=900");
+    if (!win) {
+      window.print();
+      return;
+    }
+    const styles = Array.from(document.querySelectorAll('link[rel="stylesheet"], style'))
+      .map((el) => el.outerHTML)
+      .join("\n");
+
+    win.document.open();
+    win.document.write(`<!doctype html><html><head><meta charset="utf-8" />${styles}<style>
+      body { background: #fff !important; color: #111 !important; padding: 32px; font-family: system-ui, -apple-system, sans-serif; line-height: 1.6; }
+      .print-title { font-size: 20px; font-weight: 700; margin-bottom: 16px; padding-bottom: 10px; border-bottom: 1px solid #ddd; color: #111 !important; }
+      .md-body, .md-body *, .katex { color: #111 !important; }
+      code, pre { background: #f4f4f5 !important; color: #111 !important; }
+    </style></head><body><div class="print-title"></div><div class="print-content"></div></body></html>`);
+    win.document.close();
+
+    win.document.title = `${doc?.filename || "GAUMARTIVE"} - Cheat Sheet`;
+    win.document.querySelector(".print-title").textContent = doc?.filename || "Exam Cheat Sheet";
+    win.document.querySelector(".print-content").innerHTML = sheetRef.current.innerHTML;
+    win.focus();
+    setTimeout(() => win.print(), 300);
   };
 
   const handleQuiz = async () => {
@@ -135,11 +247,11 @@ export default function AIHub({ lang }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ doc_id: doc.doc_id, lang }),
       });
+      if (!res.ok) throw new Error(await parseError(res, "Failed to generate quiz"));
       const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || "Failed to generate quiz");
       setQuiz(data.questions || []);
     } catch (err) {
-      setError(err.message);
+      setError(formatCatchError(err));
     } finally {
       setLoadingQuiz(false);
     }
@@ -209,6 +321,13 @@ export default function AIHub({ lang }) {
               <button className={`ai-tab ${tab === "quiz" ? "active" : ""}`} onClick={() => setTab("quiz")}>
                 <Swords size={15} /> {lang === "ge" ? "Boss Fight" : "Boss Fight"}
               </button>
+              <button
+                className="ai-tab"
+                onClick={handleClearSession}
+                title={lang === "ge" ? "სესიის გასუფთავება" : "Clear session"}
+              >
+                <Trash2 size={15} /> {lang === "ge" ? "გასუფთავება" : "Clear"}
+              </button>
             </div>
           </div>
 
@@ -258,16 +377,32 @@ export default function AIHub({ lang }) {
                   <h3>{lang === "ge" ? "გამოცდის შპარგალკა" : "High-Yield Exam Cheat Sheet"}</h3>
                   <p>{lang === "ge" ? "მთავარი თემები, ფორმულები და შუალედურის ხაფანგები." : "Core concepts, formulas, and likely midterm traps."}</p>
                 </div>
-                <button className="btn btn-primary" onClick={handleCheatSheet} disabled={loadingSheet}>
-                  {loadingSheet ? <Loader2 size={15} className="spin" /> : <Sparkles size={15} />}
-                  {loadingSheet
-                    ? lang === "ge" ? "იქმნება..." : "Generating..."
-                    : lang === "ge" ? "გენერირება" : "Generate"}
-                </button>
+                <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                  {cheatsheet && (
+                    <>
+                      <button className="btn" onClick={handleCopySheet}>
+                        {copied ? <Check size={15} /> : <Copy size={15} />}
+                        {copied
+                          ? lang === "ge" ? "დაკოპირდა" : "Copied"
+                          : lang === "ge" ? "კოპირება" : "Copy"}
+                      </button>
+                      <button className="btn" onClick={handlePrintSheet}>
+                        <Printer size={15} />
+                        {lang === "ge" ? "PDF / ბეჭდვა" : "Save PDF"}
+                      </button>
+                    </>
+                  )}
+                  <button className="btn btn-primary" onClick={handleCheatSheet} disabled={loadingSheet}>
+                    {loadingSheet ? <Loader2 size={15} className="spin" /> : <Sparkles size={15} />}
+                    {loadingSheet
+                      ? lang === "ge" ? "იქმნება..." : "Generating..."
+                      : lang === "ge" ? "გენერირება" : "Generate"}
+                  </button>
+                </div>
               </div>
 
               {cheatsheet && (
-                <div className="ai-sheet">
+                <div className="ai-sheet" ref={sheetRef}>
                   <MathText>{cheatsheet}</MathText>
                 </div>
               )}
