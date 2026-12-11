@@ -1,9 +1,11 @@
+import ChristmasDecor from "./components/ChristmasDecor";
 import { useState } from "react";
 import { LayoutGrid, Calendar, Calculator, GitBranch, Sparkles, ArrowRight, AlertTriangle } from "lucide-react";
 import Schedule from "./modules/Schedule";
 import GradeSim from "./modules/GradeSim";
 import SkillTree from "./modules/SkillTree";
 import AIHub from "./modules/AIHub";
+import ChristmasDecor from "./components/ChristmasDecor";
 
 const ECTS_MAP = {
   py1: 6, calc1: 6, web1: 5, arch: 5,
@@ -84,12 +86,27 @@ export default function App() {
 
   return (
     <div className="app-shell">
+      <ChristmasDecor />
+
       <aside className="sidebar">
-        <div className="brand" onClick={() => setRoute("dashboard")}>
-          <div className="brand-mark">G</div>
+        <div
+          className="brand"
+          onClick={() => setRoute("dashboard")}
+          style={{ flexDirection: "column", alignItems: "flex-start", gap: "8px" }}
+        >
+          <img
+            src="/gau-christmas.png"
+            alt="GAU Christmas Logo"
+            style={{
+              height: "46px",
+              width: "auto",
+              objectFit: "contain",
+              display: "block",
+            }}
+          />
           <div>
             <span className="brand-name">GAUMARTIVE</span>
-            <span className="brand-sub">GAU Student OS</span>
+            <span className="brand-sub">GAU Student OS ❄️</span>
           </div>
         </div>
 
@@ -112,9 +129,16 @@ export default function App() {
 
       <div className="main-wrap">
         <header className="topbar">
-          <strong style={{ fontSize: 14 }}>
-            GAUMARTIVE / {navItems.find((n) => n.id === route)?.[lang]}
-          </strong>
+          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+            <img
+              src="/gau-christmas.png"
+              alt="GAU"
+              style={{ height: "28px", width: "auto", objectFit: "contain" }}
+            />
+            <strong style={{ fontSize: 14 }}>
+              GAUMARTIVE / {navItems.find((n) => n.id === route)?.[lang]}
+            </strong>
+          </div>
           <button className="lang-btn" onClick={() => setLang((l) => (l === "ge" ? "en" : "ge"))}>
             {lang === "ge" ? "🇬🇪 GE → EN" : "🇬🇧 EN → GE"}
           </button>
@@ -130,7 +154,7 @@ export default function App() {
             <div className="view-enter">
               <div className="hero">
                 <div>
-                  <span className="hero-tag">✦ GAU · DIGITAL TECH &amp; AI</span>
+                  <span className="hero-tag">🎄 GAU · DIGITAL TECH &amp; AI</span>
                   <h1>{lang === "ge" ? "გაუმარტივე სტუდენტობა." : "Make GAU effortless."}</h1>
                   <p>
                     {lang === "ge"
