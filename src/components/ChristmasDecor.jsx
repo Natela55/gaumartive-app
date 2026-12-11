@@ -2,18 +2,10 @@ import { useEffect, useRef, useState } from "react";
 
 const BULB_COLORS = ["#f87171", "#4ade80", "#facc15", "#60a5fa", "#c084fc"];
 
-// Coordinates along a smooth drooping wire (viewBox 0 0 1200 44)
-const BULBS = Array.from({ length: 19 }, (_, i) => {
-  const x = 35 + i * 63;
-  // Gentle sine droop every 3 bulbs
-  const y = 10 + Math.abs(Math.sin((i / 3) * Math.PI)) * 15;
-  return { x, y, color: BULB_COLORS[i % BULB_COLORS.length], delay: (i % 5) * 0.6 };
-});
-
-export default function ChristmasDecor({ theme = "dark" }) {
-  const [enabled, setEnabled] = useState(() => {
+export default function ChristmasDecor({ theme = "dark", lang = "ge" }) {
+  const [snowOn, setSnowOn] = useState(() => {
     try {
-      return localStorage.getItem("gaumartive_xmas") !== "off";
+      return localStorage.getItem("gaumartive_snow") !== "off";
     } catch {
       return true;
     }
@@ -22,14 +14,12 @@ export default function ChristmasDecor({ theme = "dark" }) {
 
   useEffect(() => {
     try {
-      localStorage.setItem("gaumartive_xmas", enabled ? "on" : "off");
-    } catch {
-      // ignore storage errors
-    }
-  }, [enabled]);
+      localStorage.setItem("gaumartive_snow", snowOn ? "on" : "off");
+    } catch { /* ignore */ }
+  }, [snowOn]);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!snowOn) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
@@ -48,9 +38,9 @@ export default function ChristmasDecor({ theme = "dark" }) {
     const flakes = Array.from({ length: flakeCount }, () => ({
       x: Math.random() * width,
       y: Math.random() * height,
-      r: Math.random() * 2.8 + 1.2,
-      speedY: Math.random() * 1.0 + 0.35,
-      speedX: Math.random() * 0.5 - 0.25,
+      r: Math.random() * 2.6 + 1.2,
+      speedY: Math.random() * 0.95 + 0.35,
+      speedX: Math.random() * 0.45 - 0.225,
       opacity: Math.random() * 0.55 + 0.3,
       sway: Math.random() * Math.PI * 2,
     }));
@@ -73,9 +63,9 @@ export default function ChristmasDecor({ theme = "dark" }) {
 
         ctx.beginPath();
         ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-        // White glow in Dark Mode, crisp icy-blue in Light Mode
         ctx.fillStyle = isDark
-          ? `rgba(255, 255, 255, ${f.opacity})` : `rgba(96, 165, 250, ${f.opacity * 0.75})`;
+          ? `rgba(255, 255, 255, ${f.opacity})`
+          : `rgba(96, 165, 250, ${f.opacity * 0.78})`;
         ctx.fill();
       }
       animId = requestAnimationFrame(draw);
@@ -86,29 +76,63 @@ export default function ChristmasDecor({ theme = "dark" }) {
       cancelAnimationFrame(animId);
       window.removeEventListener("resize", handleResize);
     };
-  }, [enabled, theme]);
+  }, [snowOn, theme]);
+
+  const label =
+    lang === "ge"
+      ? snowOn
+        ? "❄️ თოვლი: ჩართ."
+        : "❄️ თოვლი: გამორთ."
+      : snowOn
+      ? "❄️ Snow: ON"
+      : "❄️ Snow: OFF";
 
   return (
     <>
       <style>{`
-        .xmas-garland {
+        .xmas-strand {
           position: fixed;
           top: 0;
           left: 0;
           width: 100%;
-          height: 44px;
+          height: 28px;
+          display: flex;
+          justify-content: space-evenly;
+          align-items: flex-start;
           pointer-events: none;
           z-index: 9998;
-          overflow: visible;
+          overflow: hidden;
         }
-        .xmas-bulb-svg {
-          animation: xmas-soft-glow 3.2s infinite ease-in-out;
-          transform-box: fill-box;
-          transform-origin: center;
+        .xmas-strand::before {
+          content: "";
+          position: absolute;
+          top: 0;
+          left: 0;
+          right: 0;
+          height: 2px;
+          background: ${theme === "dark" ? "rgba(148, 163, 184, 0.25)" : "rgba(71, 85, 105, 0.2)"};
         }
-        @keyframes xmas-soft-glow {
-          0%, 100% { opacity: 0.95; }
-          50% { opacity: 0.42; }
+        .xmas-lamp {
+          position: relative;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          animation: xmas-breathe 3s infinite ease-in-out;
+        }
+        .xmas-cap {
+          width: 6px;
+          height: 5px;
+          background: #334155;
+          border-radius: 1px 1px 0 0;
+        }
+        .xmas-glass {
+          width: 9px;
+          height: 13px;
+          border-radius: 45% 45% 55% 55%;
+        }
+        @keyframes xmas-breathe {
+          0%, 100% { opacity: 1; transform: scale(1); }
+          50% { opacity: 0.45; transform: scale(0.94); }
         }
         .xmas-snow {
           position: fixed;
@@ -123,67 +147,67 @@ export default function ChristmasDecor({ theme = "dark" }) {
           z-index: 9999;
           padding: 8px 14px;
           border-radius: 999px;
-          border: 1px solid rgba(148, 163, 184, 0.25);
-          background: rgba(15, 23, 42, 0.88);
-          color: #f8fafc;
-          font-size: 13px;
-          font-weight: 600;
+          border: 1px solid var(--border-strong);
+          background: var(--bg-surface);
+          color: var(--text-primary);
+          font-size: 12.5px;
+          font-weight: 700;
           cursor: pointer;
-          backdrop-filter: blur(10px);
-          transition: transform 0.15s ease, border-color 0.15s ease;
+          box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+          transition: transform 0.15s ease;
         }
         .xmas-toggle:hover {
           transform: translateY(-1px);
-          border-color: rgba(167, 139, 250, 0.7);
         }
-        @media (max-width: 768px) {
+        @media (max-width: 820px) {
           .xmas-toggle {
-            bottom: 76px;
+            bottom: 78px;
             right: 12px;
             padding: 6px 11px;
-            font-size: 12px;
+            font-size: 11.5px;
           }
         }
       `}</style>
 
-      {enabled && (
-        <>
-          <svg
-            className="xmas-garland"
-            viewBox="0 0 1200 44"
-            preserveAspectRatio="none"
-            aria-hidden="true"
-          >
-            <path
-              d="M 0,6 Q 100,28 200,6 T 400,6 T 600,6 T 800,6 T 1000,6 T 1200,6"
-              fill="none"
-              stroke={theme === "dark" ? "rgba(148, 163, 184, 0.35)" : "rgba(71, 85, 105, 0.28)"}
-              strokeWidth="2"
-            />
-            {BULBS.map((b, i) => (
-              <g
-                key={i}
-                className="xmas-bulb-svg"
+      {/* Smooth fairy lights — always stay ON */}
+      <div className="xmas-strand" aria-hidden="true">
+        {Array.from({ length: 22 }).map((_, i) => {
+          const color = BULB_COLORS[i % BULB_COLORS.length];
+          const drop = [2, 6, 9, 6][i % 4];
+          return (
+            <div
+              key={i}
+              className="xmas-lamp"
+              style={{
+                marginTop: `${drop}px`,
+                animationDelay: `${(i % 5) * 0.55}s`,
+              }}
+            >
+              <span className="xmas-cap" />
+              <span
+                className="xmas-glass"
                 style={{
-                  animationDelay: `${b.delay}s`,
-                  filter: `drop-shadow(0 0 ${theme === "dark" ? "7px" : "4px"} ${b.color})`,
+                  background: color,
+                  boxShadow:
+                    theme === "dark"
+                      ? `0 0 10px ${color}, 0 0 20px ${color}`
+                      : `0 0 6px ${color}`,
                 }}
-              >
-                <rect x={b.x - 2.5} y={b.y - 4} width="5" height="4" rx="1" fill="#334155" />
-                <ellipse cx={b.x} cy={b.y + 4} rx="4.5" ry="6.5" fill={b.color} />
-              </g>
-            ))}
-          </svg>
-          <canvas ref={canvasRef} className="xmas-snow" aria-hidden="true" />
-        </>
-      )}
+              />
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Falling snow — toggled independently */}
+      {snowOn && <canvas ref={canvasRef} className="xmas-snow" aria-hidden="true" />}
 
       <button
         className="xmas-toggle"
-        onClick={() => setEnabled((v) => !v)}
-        title="Toggle Christmas decorations"
+        onClick={() => setSnowOn((v) => !v)}
+        title={lang === "ge" ? "თოვლის ჩართვა / გამორთვა" : "Toggle snow"}
       >
-        {enabled ? "❄️ Snow: ON" : "❄️ Snow: OFF"}
+        {label}
       </button>
     </>
   );

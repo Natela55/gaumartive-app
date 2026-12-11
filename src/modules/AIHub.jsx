@@ -23,7 +23,7 @@ import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import "katex/dist/katex.min.css";
 
-const API_BASE = (import.meta.env.VITE_API_URL || "[http://127.0.0.1:8000](http://127.0.0.1:8000)").replace(/\/+$/, "");
+const API_BASE = (import.meta.env.VITE_API_URL || "http://127.0.0.1:8000").replace(/\/+$/, "");
 const STORAGE_KEY = "gaumartive_ai_hub_v1";
 
 function loadSession() {

@@ -5,6 +5,7 @@ import {
   Calculator,
   GitBranch,
   Sparkles,
+  Users,
   ArrowRight,
   AlertTriangle,
   Moon,
@@ -17,7 +18,10 @@ import Schedule from "./modules/Schedule";
 import GradeSim from "./modules/GradeSim";
 import SkillTree from "./modules/SkillTree";
 import AIHub from "./modules/AIHub";
+import Profiles from "./modules/Profiles";
+import AuthFlow from "./modules/AuthFlow";
 import ChristmasDecor from "./components/ChristmasDecor";
+import { getCurrentUser, logoutUser, getFacultyLabel } from "./utils/authStore";
 
 const ECTS_MAP = {
   py1: 6, calc1: 6, web1: 5, arch: 5,
@@ -82,13 +86,14 @@ function getDashboardStats() {
   return { classCount: classes.length, clashes, gpa, fxCount, ects, passedCount: completed.length };
 }
 
-function getNewYearCountdown() {
+function getChristmasCountdown() {
   const now = new Date();
-  const nextYear = now.getFullYear() + 1;
-  const target = new Date(nextYear, 0, 1, 0, 0, 0);
+  let target = new Date(now.getFullYear(), 11, 25, 0, 0, 0); // Dec 25
+  if (now >= target) {
+    target = new Date(now.getFullYear() + 1, 11, 25, 0, 0, 0);
+  }
   const diff = Math.max(0, target - now);
   return {
-    year: nextYear,
     days: Math.floor(diff / (1000 * 60 * 60 * 24)),
     hours: Math.floor((diff / (1000 * 60 * 60)) % 24),
     mins: Math.floor((diff / (1000 * 60)) % 60),
@@ -97,6 +102,7 @@ function getNewYearCountdown() {
 }
 
 export default function App() {
+  const [user, setUser] = useState(() => getCurrentUser());
   const [route, setRoute] = useState("dashboard");
   const [lang, setLang] = useState("ge");
   const [theme, setTheme] = useState(() => {
@@ -107,9 +113,7 @@ export default function App() {
     }
   });
   const [logoFailed, setLogoFailed] = useState(false);
-
-  // Holiday countdown state
-  const [countdown, setCountdown] = useState(getNewYearCountdown);
+  const [xmas, setXmas] = useState(getChristmasCountdown);
 
   // Quick 25-min Focus Pomodoro state
   const [secondsLeft, setSecondsLeft] = useState(25 * 60);
@@ -123,7 +127,7 @@ export default function App() {
   }, [theme]);
 
   useEffect(() => {
-    const id = setInterval(() => setCountdown(getNewYearCountdown()), 1000);
+    const id = setInterval(() => setXmas(getChristmasCountdown()), 1000);
     return () => clearInterval(id);
   }, []);
 
@@ -141,106 +145,50 @@ export default function App() {
     return () => clearInterval(id);
   }, [timerRunning]);
 
+  const handleLogout = () => {
+    logoutUser();
+    setUser(null);
+    setRoute("dashboard");
+  };
+
+  // Show Login / Register / Onboarding until complete
+  if (!user || !user.onboarded) {
+    return (
+      <>
+        <ChristmasDecor theme={theme} lang={lang} />
+        <AuthFlow
+          user={user}
+          lang={lang}
+          setLang={setLang}
+          theme={theme}
+          onAuthComplete={(nextUser) => setUser(nextUser)}
+        />
+      </>
+    );
+  }
+
   const navItems = [
     { id: "dashboard", icon: LayoutGrid, en: "Home", ge: "მთავარი", pill: "Core" },
     { id: "schedule", icon: Calendar, en: "Schedule", ge: "განრიგი", pill: "Live", cls: "pill-coral" },
     { id: "grade-sim", icon: Calculator, en: "Grades", ge: "ქულები", pill: "Live", cls: "pill-mint" },
     { id: "skill-tree", icon: GitBranch, en: "ECTS Tree", ge: "ECTS ხე", pill: "Live", cls: "pill-sky" },
     { id: "ai-hub", icon: Sparkles, en: "AI Hub", ge: "AI ჰაბი", pill: "Live", cls: "pill-violet" },
+    { id: "profiles", icon: Users, en: "Profiles", ge: "პროფილები", pill: "New", cls: "pill-mint" },
   ];
 
-  const stats = route === "dashboard" ? getDashboardStats() : null;
+  const stats = getDashboardStats();
   const mins = String(Math.floor(secondsLeft / 60)).padStart(2, "0");
   const secs = String(secondsLeft % 60).padStart(2, "0");
+  const initials = (user.name || "G")
+    .split(" ")
+    .map((w) => w[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
 
   return (
     <div className="app-shell">
-      <style>{`
-        [data-theme="dark"],
-        [data-theme="dark"] body {
-          background-color: #090d16 !important;
-          color: #f1f5f9 !important;
-        }
-        [data-theme="dark"] .app-shell,
-        [data-theme="dark"] .main-wrap,
-        [data-theme="dark"] .viewport {
-          background-color: #090d16 !important;
-          color: #f1f5f9 !important;
-        }
-        [data-theme="dark"] .sidebar,
-        [data-theme="dark"] .topbar,
-        [data-theme="dark"] .mobile-nav {
-          background-color: #0f1624 !important;
-          border-color: rgba(148, 163, 184, 0.14) !important;
-          color: #f1f5f9 !important;
-        }
-        [data-theme="dark"] .card,
-        [data-theme="dark"] .ai-dropzone {
-          background-color: #111827 !important;
-          border-color: rgba(148, 163, 184, 0.14) !important;
-          color: #f1f5f9 !important;
-          box-shadow: 0 8px 30px rgba(0, 0, 0, 0.28) !important;
-        }
-        [data-theme="dark"] .card:hover {
-          border-color: rgba(167, 139, 250, 0.45) !important;
-        }
-        [data-theme="dark"] .card p,
-        [data-theme="dark"] .hero p,
-        [data-theme="dark"] .brand-sub,
-        [data-theme="dark"] .nav-label,
-        [data-theme="dark"] .big-num small {
-          color: #94a3b8 !important;
-        }
-        [data-theme="dark"] .nav-item,
-        [data-theme="dark"] .mobile-nav-btn {
-          color: #cbd5e1 !important;
-        }
-        [data-theme="dark"] .nav-item:hover,
-        [data-theme="dark"] .nav-item.active {
-          background-color: rgba(139, 92, 246, 0.16) !important;
-          color: #ffffff !important;
-        }
-        [data-theme="dark"] .lang-btn {
-          background-color: #1e293b !important;
-          border-color: rgba(148, 163, 184, 0.2) !important;
-          color: #f8fafc !important;
-        }
-        [data-theme="dark"] input,
-        [data-theme="dark"] select,
-        [data-theme="dark"] textarea {
-          background-color: #0f172a !important;
-          border-color: rgba(148, 163, 184, 0.22) !important;
-          color: #f8fafc !important;
-        }
-        .holiday-card {
-          background: linear-gradient(135deg, rgba(139, 92, 246, 0.14), rgba(56, 189, 248, 0.08)) !important;
-          border-color: rgba(139, 92, 246, 0.3) !important;
-        }
-        .countdown-row {
-          display: flex;
-          gap: 10px;
-          margin-top: 8px;
-          flex-wrap: wrap;
-        }
-        .cd-box {
-          min-width: 58px;
-          padding: 8px 10px;
-          border-radius: 12px;
-          background: rgba(148, 163, 184, 0.12);
-          text-align: center;
-        }
-        .cd-box strong {
-          display: block;
-          font-size: 20px;
-          line-height: 1.1;
-        }
-        .cd-box span {
-          font-size: 11px;
-          opacity: 0.7;
-        }
-      `}</style>
-
-      <ChristmasDecor theme={theme} />
+      <ChristmasDecor theme={theme} lang={lang} />
 
       <aside className="sidebar">
         <div
@@ -253,15 +201,8 @@ export default function App() {
               src="/gau-christmas.png"
               alt="GAU"
               onError={() => setLogoFailed(true)}
-              style={{
-                height: "44px",
-                width: "auto",
-                objectFit: "contain",
-                display: "block",
-                background: theme === "dark" ? "rgba(255,255,255,0.92)" : "transparent",
-                padding: theme === "dark" ? "4px 8px" : "0",
-                borderRadius: "10px",
-              }}
+              className={`gau-logo-img ${theme === "dark" ? "gau-logo-pill" : ""}`}
+              style={{ height: "44px" }}
             />
           ) : (
             <div className="brand-mark">G</div>
@@ -287,6 +228,21 @@ export default function App() {
             </button>
           );
         })}
+
+        {/* Sidebar Mini Profile Card */}
+        <button className="sidebar-user" onClick={() => setRoute("profiles")}>
+          <div className="avatar-sm" style={{ background: user.avatarColor || "var(--violet)" }}>
+            {initials}
+          </div>
+          <div style={{ minWidth: 0, textAlign: "left", flex: 1 }}>
+            <strong style={{ display: "block", fontSize: "13px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              {user.name}
+            </strong>
+            <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>
+              {lang === "ge" ? `სემესტრი ${user.semester || 1}` : `Semester ${user.semester || 1}`}
+            </span>
+          </div>
+        </button>
       </aside>
 
       <div className="main-wrap">
@@ -297,19 +253,36 @@ export default function App() {
                 src="/gau-christmas.png"
                 alt="GAU"
                 onError={() => setLogoFailed(true)}
-                style={{
-                  height: "26px",
-                  width: "auto",
-                  objectFit: "contain",
-                  background: theme === "dark" ? "rgba(255,255,255,0.92)" : "transparent",
-                  padding: theme === "dark" ? "2px 6px" : "0",
-                  borderRadius: "7px",
-                }}
+                className={`gau-logo-img ${theme === "dark" ? "gau-logo-pill" : ""}`}
+                style={{ height: "26px" }}
               />
             )}
-            <strong style={{ fontSize: 14 }}>
+            <strong className="topbar-route">
               GAUMARTIVE / {navItems.find((n) => n.id === route)?.[lang]}
             </strong>
+          </div>
+
+          {/* LIVE CHRISTMAS COUNTDOWN BOXES ON TOP */}
+          <div className="xmas-top-timer" aria-label="Christmas Countdown">
+            <span className="xmas-top-label">🎄 {lang === "ge" ? "შობამდე" : "Christmas"}</span>
+            <div className="xmas-top-boxes">
+              <div className="top-cd-box">
+                <strong>{xmas.days}</strong>
+                <span>{lang === "ge" ? "დ" : "d"}</span>
+              </div>
+              <div className="top-cd-box">
+                <strong>{String(xmas.hours).padStart(2, "0")}</strong>
+                <span>{lang === "ge" ? "სთ" : "h"}</span>
+              </div>
+              <div className="top-cd-box">
+                <strong>{String(xmas.mins).padStart(2, "0")}</strong>
+                <span>{lang === "ge" ? "წთ" : "m"}</span>
+              </div>
+              <div className="top-cd-box">
+                <strong>{String(xmas.secs).padStart(2, "0")}</strong>
+                <span>{lang === "ge" ? "წმ" : "s"}</span>
+              </div>
+            </div>
           </div>
 
           <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
@@ -320,7 +293,9 @@ export default function App() {
               style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}
             >
               {theme === "dark" ? <Sun size={14} /> : <Moon size={14} />}
-              {theme === "dark" ? (lang === "ge" ? "ნათელი" : "Light") : (lang === "ge" ? "მუქი" : "Dark")}
+              <span className="hide-xs">
+                {theme === "dark" ? (lang === "ge" ? "ნათელი" : "Light") : (lang === "ge" ? "მუქი" : "Dark")}
+              </span>
             </button>
 
             <button className="lang-btn" onClick={() => setLang((l) => (l === "ge" ? "en" : "ge"))}>
@@ -334,17 +309,32 @@ export default function App() {
           {route === "grade-sim" && <GradeSim lang={lang} />}
           {route === "skill-tree" && <SkillTree lang={lang} />}
           {route === "ai-hub" && <AIHub lang={lang} />}
+          {route === "profiles" && (
+            <Profiles
+              user={user}
+              myStats={stats}
+              lang={lang}
+              onUserChange={(u) => setUser(u)}
+              onLogout={handleLogout}
+            />
+          )}
 
-          {route === "dashboard" && stats && (
+          {route === "dashboard" && (
             <div className="view-enter">
               <div className="hero">
                 <div>
-                  <span className="hero-tag">🎄 GAU · DIGITAL TECH &amp; AI</span>
-                  <h1>{lang === "ge" ? "გაუმარტივე სტუდენტობა." : "Make GAU effortless."}</h1>
+                  <span className="hero-tag">
+                    🎄 {getFacultyLabel(user.faculty, lang)} · {lang === "ge" ? `სემესტრი ${user.semester || 1}` : `Sem ${user.semester || 1}`}
+                  </span>
+                  <h1>
+                    {lang === "ge"
+                      ? `გამარჯობა, ${user.name.split(" ")[0]}!`
+                      : `Welcome back, ${user.name.split(" ")[0]}.`}
+                  </h1>
                   <p>
                     {lang === "ge"
-                      ? "განრიგი, ქულების სიმულატორი, ECTS ხე და AI — ერთ სივრცეში."
-                      : "Smart schedule, Grade/FX simulator, ECTS tree, and AI tools in one OS."}
+                      ? "განრიგი, ქულების სიმულატორი, ECTS ხე, პროფილები და AI — ერთ სივრცეში."
+                      : "Smart schedule, Grade/FX simulator, ECTS tree, profiles, and AI tools in one OS."}
                   </p>
                 </div>
               </div>
@@ -373,9 +363,7 @@ export default function App() {
                 <article className="card" onClick={() => setRoute("grade-sim")}>
                   <div className="card-head-row">
                     <span className="pill pill-mint">GPA</span>
-                    {stats.fxCount > 0 && (
-                      <span className="pill pill-sun">{stats.fxCount} FX</span>
-                    )}
+                    {stats.fxCount > 0 && <span className="pill pill-sun">{stats.fxCount} FX</span>}
                   </div>
                   <div className="big-num">
                     {stats.gpa.toFixed(2)}<small>/4.0</small>
@@ -406,7 +394,7 @@ export default function App() {
                   <h2>{lang === "ge" ? "AI სასწავლო ჰაბი" : "AI Study Hub"}</h2>
                   <p>
                     {lang === "ge"
-                      ? "ატვირთე ლექციის PDF-ები, მიიღე ფორმულების ფურცლები, ფლეშქარდები და Exam Boss Fight ტესტები."
+                      ? "ატვირთე ლექციის PDF-ები, მიიღე შპარგალკები, ფლეშქარდები და Exam Boss Fight ტესტები."
                       : "Upload lecture PDFs for cheat sheets, flashcards, and timed Exam Boss Fight tests."}
                   </p>
                   <strong className="card-cta">
@@ -414,30 +402,23 @@ export default function App() {
                   </strong>
                 </article>
 
-                {/* ROW 3: HOLIDAY COUNTDOWN + FOCUS TIMER */}
-                <article className="card span-2 holiday-card" style={{ cursor: "default" }}>
-                  <span className="pill pill-violet" style={{ alignSelf: "flex-start" }}>
-                    ❄️ {lang === "ge" ? `ახალი წელი ${countdown.year}` : `New Year ${countdown.year}`}
-                  </span>
-                  <h2>{lang === "ge" ? "ზამთრის სეზონი და ფინალურები" : "Winter Season & Finals Countdown"}</h2>
-                  <div className="countdown-row">
-                    <div className="cd-box">
-                      <strong>{countdown.days}</strong>
-                      <span>{lang === "ge" ? "დღე" : "Days"}</span>
-                    </div>
-                    <div className="cd-box">
-                      <strong>{String(countdown.hours).padStart(2, "0")}</strong>
-                      <span>{lang === "ge" ? "საათი" : "Hrs"}</span>
-                    </div>
-                    <div className="cd-box">
-                      <strong>{String(countdown.mins).padStart(2, "0")}</strong>
-                      <span>{lang === "ge" ? "წუთი" : "Min"}</span>
-                    </div>
-                    <div className="cd-box">
-                      <strong>{String(countdown.secs).padStart(2, "0")}</strong>
-                      <span>{lang === "ge" ? "წამი" : "Sec"}</span>
-                    </div>
+                {/* ROW 3: PROFILE / SEMESTER CARD + FOCUS TIMER */}
+                <article className="card span-2 holiday-card" onClick={() => setRoute("profiles")}>
+                  <div className="card-head-row">
+                    <span className="pill pill-mint">
+                      {lang === "ge" ? `სემესტრი ${user.semester || 1} / 8` : `Semester ${user.semester || 1} / 8`}
+                    </span>
+                    <span className="pill pill-violet">{user.email}</span>
                   </div>
+                  <h2>{lang === "ge" ? "შენი პროფილი და GAU თანაკურსელები" : "Your Profile & GAU Community"}</h2>
+                  <p>
+                    {lang === "ge"
+                      ? "დაათვალიერე სხვა სტუდენტების პროფილები, სემესტრები და შეადარე GPA / ECTS."
+                      : "Browse classmates, check semester progress, send kudos, and compare GPA / ECTS."}
+                  </p>
+                  <strong className="card-cta">
+                    {lang === "ge" ? "პროფილების ნახვა" : "Open Profiles"} <ArrowRight size={15} />
+                  </strong>
                 </article>
 
                 <article className="card" style={{ cursor: "default" }}>
